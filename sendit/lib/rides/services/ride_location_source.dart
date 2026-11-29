@@ -33,6 +33,8 @@ class GeolocatorRideLocationSource implements RideLocationSource {
     final LocationSettings settings;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       settings = android.AndroidSettings(
+        // Der Foreground-Service hat keine Activity für Play-Services-Dialoge.
+        forceLocationManager: true,
         accuracy: LocationAccuracy.high,
         distanceFilter: 5,
         foregroundNotificationConfig: android.ForegroundNotificationConfig(
