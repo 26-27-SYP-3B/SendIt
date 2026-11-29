@@ -70,6 +70,25 @@ WebView-Ereignisse ignoriert, damit kein irreführender Authentifizierungsfehler
 angezeigt wird. Andere Ladefehler der Hauptseite bleiben sichtbar. Die Änderungen
 sind in `packages/clerk_flutter/SENDIT_PATCHES.md` dokumentiert.
 
+## Privatsphäre
+
+Unter **Einstellungen → Privatsphäre** legt der Fahrer fest, wer sein Profil,
+seine Touren und seinen Standort sieht: **Öffentlich**, **Nur Freunde** oder
+**Privat**. Jede Änderung gilt sofort und wird im Hintergrund gespeichert;
+schlägt das Speichern fehl, wird der letzte gespeicherte Stand wiederhergestellt.
+
+Der Standort wird nur nach ausdrücklicher Zustimmung in einem Dialog geteilt,
+zunächst nur mit Freunden. Ohne Zustimmung ist er immer privat, auch wenn etwas
+anderes gespeichert ist. Ein Widerruf beendet das Teilen sofort.
+
+Die Einstellungen liegen wie das Fahrerprofil in den `unsafeMetadata` des
+Clerk-Benutzers unter `privacy`. Sie gelten damit pro Konto und bleiben über
+App-Neustarts erhalten. Jede Funktion, die Daten eines Fahrers anderen zeigt
+(Freunde, geteilte Touren, Live-Standort), muss sie über
+`PrivacySettings.visibleProfile`, `visibleTours` und `visibleLocation` filtern.
+Sobald es ein Backend gibt, muss es diese Regeln selbst durchsetzen, weil der
+Client `unsafeMetadata` beliebig schreiben kann.
+
 ### iOS-Build im OneDrive-Ordner
 
 Falls Xcode mit `resource fork, Finder information, or similar detritus not
