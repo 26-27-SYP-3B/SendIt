@@ -6,9 +6,14 @@ import '../controllers/ride_recording_controller.dart';
 
 /// Bedienfeld zum Starten, Pausieren und Beenden einer Fahrt.
 class RideRecordingPanel extends StatefulWidget {
-  const RideRecordingPanel({super.key, required this.controller});
+  const RideRecordingPanel({
+    super.key,
+    required this.controller,
+    required this.onShowHistory,
+  });
 
   final RideRecordingController controller;
+  final VoidCallback onShowHistory;
 
   @override
   State<RideRecordingPanel> createState() => _RideRecordingPanelState();
@@ -57,7 +62,7 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
 
   Future<void> _stop() async {
     final controller = widget.controller;
-    if (controller.isStopping) return;
+    if (controller.isBusy) return;
     final ride = await controller.stop();
     if (!mounted || controller.errorMessage != null) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -90,8 +95,8 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                   state == RideRecordingState.recording
                       ? Icons.fiber_manual_record
                       : state == RideRecordingState.paused
-                          ? Icons.pause_circle
-                          : Icons.route,
+                      ? Icons.pause_circle
+                      : Icons.route,
                   color: state == RideRecordingState.recording
                       ? Theme.of(context).colorScheme.error
                       : null,
@@ -102,8 +107,8 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                     state == RideRecordingState.recording
                         ? 'Fahrt wird aufgezeichnet'
                         : state == RideRecordingState.paused
-                            ? 'Aufzeichnung pausiert'
-                            : 'Fahrt aufzeichnen',
+                        ? 'Aufzeichnung pausiert'
+                        : 'Fahrt aufzeichnen',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
@@ -118,6 +123,13 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                     key: const Key('ride_duration'),
                   ),
                 ],
+                IconButton(
+                  tooltip: 'Gespeicherte Fahrten',
+                  onPressed: controller.isStopping
+                      ? null
+                      : widget.onShowHistory,
+                  icon: const Icon(Icons.history),
+                ),
               ],
             ),
             if (controller.errorMessage != null) ...[
@@ -131,7 +143,7 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
             if (state == RideRecordingState.idle)
               FilledButton.icon(
                 key: const Key('start_ride_button'),
-                onPressed: controller.start,
+                onPressed: controller.isBusy ? null : controller.start,
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Aufzeichnung starten'),
               )
@@ -163,9 +175,7 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                   Expanded(
                     child: OutlinedButton.icon(
                       key: const Key('resume_ride_button'),
-                      onPressed: controller.isStopping
-                          ? null
-                          : controller.resume,
+                      onPressed: controller.isBusy ? null : controller.resume,
                       icon: const Icon(Icons.play_arrow),
                       label: const Text('Fortsetzen'),
                     ),
@@ -174,9 +184,11 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                   Expanded(
                     child: FilledButton.icon(
                       key: const Key('stop_ride_button'),
-                      onPressed: controller.isStopping ? null : _stop,
+                      onPressed: controller.isBusy ? null : _stop,
                       icon: const Icon(Icons.stop),
-                      label: const Text('Beenden'),
+                      label: Text(
+                        controller.isStopping ? 'Speichert …' : 'Beenden',
+                      ),
                     ),
                   ),
                 ],

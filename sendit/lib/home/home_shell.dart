@@ -30,7 +30,7 @@ class _HomeShellState extends State<HomeShell> {
             index: _index,
             children: [
               widget.start,
-              MapPage(userId: user.id),
+              MapPage(key: ValueKey(user.id), userId: user.id),
             ],
           ),
         ),

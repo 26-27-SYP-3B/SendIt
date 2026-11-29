@@ -29,6 +29,8 @@ class RideRecordingController extends ChangeNotifier {
   Duration _recordedDuration = Duration.zero;
   double _distanceMeters = 0;
   bool _beginNewSegment = true;
+  bool _isStarting = false;
+  bool _isPausing = false;
   bool _isStopping = false;
   bool _disposed = false;
   String? _errorMessage;
@@ -39,102 +41,140 @@ class RideRecordingController extends ChangeNotifier {
   double get distanceMeters => _distanceMeters;
   String? get errorMessage => _errorMessage;
   bool get isStopping => _isStopping;
+  bool get isBusy => _isStarting || _isPausing || _isStopping;
 
   Duration get duration {
-    if (_state == RideRecordingState.recording &&
-        _segmentStartedAt != null) {
+    if (_state == RideRecordingState.recording && _segmentStartedAt != null) {
       return _recordedDuration + _now().difference(_segmentStartedAt!);
     }
     return _recordedDuration;
   }
 
   Future<bool> start() async {
-    if (_state != RideRecordingState.idle) return false;
+    if (_disposed || isBusy || _state != RideRecordingState.idle) return false;
 
+    _isStarting = true;
     _errorMessage = null;
+    notifyListeners();
     try {
       final permitted = await _locationSource.requestPermission();
+      if (_disposed) return false;
       if (!permitted) {
         _errorMessage = 'Standortberechtigung oder GPS ist nicht verfügbar.';
-        notifyListeners();
         return false;
       }
 
-      _points.clear();
-      _distanceMeters = 0;
-      _beginNewSegment = true;
-      _recordedDuration = Duration.zero;
+      _listenToPositions();
       _startedAt = _now();
       _segmentStartedAt = _startedAt;
       _state = RideRecordingState.recording;
-      _listenToPositions();
-      notifyListeners();
       return true;
     } catch (_) {
       _errorMessage = 'Die GPS-Aufzeichnung konnte nicht gestartet werden.';
-      notifyListeners();
       return false;
+    } finally {
+      _isStarting = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
   void _listenToPositions() {
     _positionSubscription = _locationSource.positions.listen(
       _addPosition,
-      onError: (_) {
-        _errorMessage = 'Die GPS-Verbindung wurde unterbrochen.';
-        notifyListeners();
-      },
+      onError: (Object _) => unawaited(_pauseAfterGpsLoss()),
+      onDone: () => unawaited(_pauseAfterGpsLoss()),
     );
   }
 
   void _addPosition(RideTrackPoint point) {
-    if (_state != RideRecordingState.recording) return;
-    if (point.latitude < -90 ||
+    if (_disposed || _state != RideRecordingState.recording) return;
+    if (!point.latitude.isFinite ||
+        !point.longitude.isFinite ||
+        point.latitude < -90 ||
         point.latitude > 90 ||
         point.longitude < -180 ||
         point.longitude > 180) {
       return;
     }
 
-    if (_points.isNotEmpty && !_beginNewSegment) {
+    if (_points.isNotEmpty) {
       final previous = _points.last;
       if (!point.timestamp.isAfter(previous.timestamp)) return;
 
-      _distanceMeters += const Distance().as(
-        LengthUnit.Meter,
-        previous.position,
-        point.position,
-      );
+      if (!_beginNewSegment) {
+        _distanceMeters += const Distance().as(
+          LengthUnit.Meter,
+          previous.position,
+          point.position,
+        );
+      }
     }
 
-    _points.add(point);
+    _points.add(
+      RideTrackPoint(
+        latitude: point.latitude,
+        longitude: point.longitude,
+        timestamp: point.timestamp,
+        startsSegment: _beginNewSegment,
+      ),
+    );
     _beginNewSegment = false;
     notifyListeners();
   }
 
-  Future<void> pause() async {
-    if (_state != RideRecordingState.recording) return;
+  Future<void> _pauseAfterGpsLoss() => _pause(
+    'Die GPS-Verbindung wurde unterbrochen. Du kannst die Fahrt fortsetzen.',
+  );
 
+  Future<void> pause() => _pause();
+
+  Future<void> _pause([String? message]) async {
+    if (_disposed || isBusy || _state != RideRecordingState.recording) return;
+    _isPausing = true;
     _recordedDuration += _now().difference(_segmentStartedAt!);
     _segmentStartedAt = null;
     _state = RideRecordingState.paused;
     _beginNewSegment = true;
-    await _positionSubscription?.cancel();
+    _errorMessage = message;
+    final subscription = _positionSubscription;
     _positionSubscription = null;
     notifyListeners();
+    try {
+      await subscription?.cancel();
+    } catch (_) {
+      _errorMessage = 'Die GPS-Verbindung konnte nicht sauber beendet werden.';
+    } finally {
+      _isPausing = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> resume() async {
-    if (_state != RideRecordingState.paused || _isStopping) return;
+    if (_disposed || isBusy || _state != RideRecordingState.paused) return;
 
-    _segmentStartedAt = _now();
-    _state = RideRecordingState.recording;
-    _listenToPositions();
+    _isStarting = true;
+    _errorMessage = null;
     notifyListeners();
+    try {
+      final permitted = await _locationSource.requestPermission();
+      if (_disposed) return;
+      if (!permitted) {
+        _errorMessage = 'Standortberechtigung oder GPS ist nicht verfügbar.';
+        return;
+      }
+      _listenToPositions();
+      _segmentStartedAt = _now();
+      _state = RideRecordingState.recording;
+    } catch (_) {
+      _errorMessage = 'Die GPS-Aufzeichnung konnte nicht fortgesetzt werden.';
+    } finally {
+      _isStarting = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<Ride?> stop() async {
-    if (_state == RideRecordingState.idle || _isStopping) return null;
+    if (_disposed || isBusy || _state == RideRecordingState.idle) return null;
     _isStopping = true;
     _errorMessage = null;
 
@@ -153,7 +193,7 @@ class RideRecordingController extends ChangeNotifier {
     final ride = _points.isEmpty
         ? null
         : Ride(
-            id: _now().microsecondsSinceEpoch.toString(),
+            id: start.microsecondsSinceEpoch.toString(),
             startedAt: start,
             endedAt: _now(),
             distanceMeters: _distanceMeters,

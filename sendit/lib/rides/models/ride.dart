@@ -6,11 +6,13 @@ class RideTrackPoint {
     required this.latitude,
     required this.longitude,
     required this.timestamp,
+    this.startsSegment = false,
   });
 
   final double latitude;
   final double longitude;
   final DateTime timestamp;
+  final bool startsSegment;
 
   LatLng get position => LatLng(latitude, longitude);
 
@@ -18,14 +20,15 @@ class RideTrackPoint {
     'latitude': latitude,
     'longitude': longitude,
     'timestamp': timestamp.toIso8601String(),
+    if (startsSegment) 'startsSegment': true,
   };
 
-  factory RideTrackPoint.fromJson(Map<String, dynamic> json) =>
-      RideTrackPoint(
-        latitude: (json['latitude'] as num).toDouble(),
-        longitude: (json['longitude'] as num).toDouble(),
-        timestamp: DateTime.parse(json['timestamp'] as String),
-      );
+  factory RideTrackPoint.fromJson(Map<String, dynamic> json) => RideTrackPoint(
+    latitude: (json['latitude'] as num).toDouble(),
+    longitude: (json['longitude'] as num).toDouble(),
+    timestamp: DateTime.parse(json['timestamp'] as String),
+    startsSegment: json['startsSegment'] == true,
+  );
 }
 
 /// Eine abgeschlossene GPS-Fahrt.
@@ -45,6 +48,15 @@ class Ride {
   final double distanceMeters;
   final int durationSeconds;
   final List<RideTrackPoint> points;
+
+  List<List<LatLng>> get segments {
+    final segments = <List<LatLng>>[];
+    for (final point in points) {
+      if (segments.isEmpty || point.startsSegment) segments.add([]);
+      segments.last.add(point.position);
+    }
+    return segments;
+  }
 
   String get formattedDistance {
     if (distanceMeters < 1000) {

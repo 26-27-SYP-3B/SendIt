@@ -12,16 +12,35 @@ class FakeRideLocationSource implements RideLocationSource {
       StreamController<RideTrackPoint>.broadcast();
 
   bool permissionGranted = true;
+  Completer<bool>? pendingPermission;
+  int streamRequests = 0;
 
   @override
-  Future<bool> requestPermission() async => permissionGranted;
+  Future<bool> requestPermission() async => pendingPermission == null
+      ? permissionGranted
+      : await pendingPermission!.future;
 
   @override
-  Stream<RideTrackPoint> get positions => _controller.stream;
+  Stream<RideTrackPoint> get positions {
+    streamRequests++;
+    return _controller.stream;
+  }
 
   void add(RideTrackPoint point) => _controller.add(point);
 
   Future<void> close() => _controller.close();
+}
+
+class FailingRideStorage extends RideStorage {
+  FailingRideStorage() : super(userId: 'retry-test');
+
+  bool fail = true;
+
+  @override
+  Future<void> add(Ride ride) async {
+    if (fail) throw StateError('Schreibfehler');
+    await super.add(ride);
+  }
 }
 
 void main() {
@@ -40,21 +59,13 @@ void main() {
     expect(controller.state, RideRecordingState.recording);
 
     source.add(
-      RideTrackPoint(
-        latitude: 48.3,
-        longitude: 14.28,
-        timestamp: now,
-      ),
+      RideTrackPoint(latitude: 48.3, longitude: 14.28, timestamp: now),
     );
     await Future<void>.delayed(Duration.zero);
 
     now = now.add(const Duration(seconds: 10));
     source.add(
-      RideTrackPoint(
-        latitude: 48.31,
-        longitude: 14.29,
-        timestamp: now,
-      ),
+      RideTrackPoint(latitude: 48.31, longitude: 14.29, timestamp: now),
     );
     await Future<void>.delayed(Duration.zero);
 
@@ -85,11 +96,7 @@ void main() {
 
     expect(await controller.start(), isTrue);
     source.add(
-      RideTrackPoint(
-        latitude: 48.3,
-        longitude: 14.28,
-        timestamp: now,
-      ),
+      RideTrackPoint(latitude: 48.3, longitude: 14.28, timestamp: now),
     );
     await Future<void>.delayed(Duration.zero);
 
@@ -137,6 +144,10 @@ void main() {
     expect(ride, isNotNull);
     expect(ride!.points, hasLength(2));
     expect(ride.distanceMeters, 0);
+    final savedRide = (await RideStorage(
+      userId: 'pause-distance-test',
+    ).load()).single;
+    expect(savedRide.segments.map((segment) => segment.length), [1, 1]);
     await source.close();
     controller.dispose();
   });
@@ -154,4 +165,72 @@ void main() {
     await source.close();
     controller.dispose();
   });
+
+  test('Start reagiert nur einmal während der Berechtigungsprüfung', () async {
+    final permission = Completer<bool>();
+    final source = FakeRideLocationSource()..pendingPermission = permission;
+    final controller = RideRecordingController(
+      locationSource: source,
+      storage: RideStorage(userId: 'double-start-test'),
+    );
+    addTearDown(() async {
+      controller.dispose();
+      await source.close();
+    });
+
+    final firstStart = controller.start();
+    expect(await controller.start(), isFalse);
+    permission.complete(true);
+    expect(await firstStart, isTrue);
+    expect(source.streamRequests, 1);
+  });
+
+  test('Eine ausstehende Berechtigung startet nach dispose kein GPS', () async {
+    final permission = Completer<bool>();
+    final source = FakeRideLocationSource()..pendingPermission = permission;
+    final controller = RideRecordingController(
+      locationSource: source,
+      storage: RideStorage(userId: 'dispose-test'),
+    );
+    addTearDown(source.close);
+
+    final start = controller.start();
+    controller.dispose();
+    permission.complete(true);
+    expect(await start, isFalse);
+    expect(source.streamRequests, 0);
+  });
+
+  test(
+    'Ein Speicherfehler erlaubt einen erneuten Stopp ohne Datenverlust',
+    () async {
+      final source = FakeRideLocationSource();
+      final storage = FailingRideStorage();
+      final controller = RideRecordingController(
+        locationSource: source,
+        storage: storage,
+      );
+      addTearDown(() async {
+        controller.dispose();
+        await source.close();
+      });
+
+      await controller.start();
+      source.add(
+        RideTrackPoint(
+          latitude: 48.3,
+          longitude: 14.28,
+          timestamp: DateTime.now(),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(await controller.stop(), isNull);
+      expect(controller.errorMessage, isNotNull);
+      expect(controller.points, hasLength(1));
+
+      storage.fail = false;
+      expect(await controller.stop(), isNotNull);
+      expect((await storage.load()).single.points, hasLength(1));
+    },
+  );
 }

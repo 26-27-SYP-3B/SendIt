@@ -1,19 +1,21 @@
 import 'dart:async';
 
+import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../rides/controllers/ride_recording_controller.dart';
+import '../rides/services/ride_location_source.dart';
+import '../rides/services/ride_storage.dart';
+import '../rides/widgets/ride_history_page.dart';
+import '../rides/widgets/ride_recording_panel.dart';
 import 'map_points_controller.dart';
 import 'models/map_point.dart';
 import 'services/connectivity_service.dart';
 import 'services/location_service.dart';
 import 'services/point_storage.dart';
 import 'services/routing_service.dart';
-import '../rides/controllers/ride_recording_controller.dart';
-import '../rides/services/ride_location_source.dart';
-import '../rides/services/ride_storage.dart';
-import '../rides/widgets/ride_recording_panel.dart';
 
 /// Kartenansicht: OSM-Karte, eigener Standort, gespeicherte Punkte, Routen.
 class MapPage extends StatefulWidget {
@@ -44,6 +46,7 @@ class _MapPageState extends State<MapPage> {
   late final ConnectivityService _connectivity;
   late final RoutingService _routing;
   late final RideRecordingController _rideRecording;
+  late final RideStorage _rideStorage;
   StreamSubscription<bool>? _connectivitySub;
 
   bool _online = true;
@@ -61,9 +64,10 @@ class _MapPageState extends State<MapPage> {
       ..load();
     _connectivity = widget.connectivityService ?? ConnectivityService();
     _routing = widget.routingService ?? RoutingService();
+    _rideStorage = RideStorage(userId: widget.userId);
     _rideRecording = RideRecordingController(
       locationSource: const GeolocatorRideLocationSource(),
-      storage: RideStorage(userId: widget.userId),
+      storage: _rideStorage,
     );
 
     _connectivity.isOnline().then(_setOnline);
@@ -250,6 +254,19 @@ class _MapPageState extends State<MapPage> {
     }
   }
 
+  void _showRideHistory() {
+    final userId = widget.userId;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClerkAuthBuilder(
+          builder: (context, auth) => auth.user?.id == userId
+              ? RideHistoryPage(storage: _rideStorage)
+              : const Scaffold(body: Center(child: BackButton())),
+        ),
+      ),
+    );
+  }
+
   // --- UI ------------------------------------------------------------------
 
   @override
@@ -362,7 +379,10 @@ class _MapPageState extends State<MapPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                RideRecordingPanel(controller: _rideRecording),
+                RideRecordingPanel(
+                  controller: _rideRecording,
+                  onShowHistory: _showRideHistory,
+                ),
                 const SizedBox(height: 8),
                 if (_route != null) ...[
                   _RouteInfoCard(
