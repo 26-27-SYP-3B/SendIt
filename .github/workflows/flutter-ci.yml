@@ -83,6 +83,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get --enforce-lockfile
+      - name: Build the test app before starting the simulator
+        run: flutter build ios --simulator --debug --no-pub --target integration_test/map_route_test.dart
       - name: Start an available iPhone simulator
         id: simulator
         run: |
@@ -95,7 +97,10 @@ jobs:
       - name: Run the map route test on iOS
         env:
           DEVICE_ID: ${{ steps.simulator.outputs.device_id }}
-        run: flutter test --no-pub -d "$DEVICE_ID" integration_test/map_route_test.dart
+        run: |
+          flutter drive --no-pub -d "$DEVICE_ID" \
+            --driver integration_test/driver.dart \
+            --use-application-binary build/ios/iphonesimulator/Runner.app
 
   dependency-scan:
     name: Dependency Vulnerabilities
