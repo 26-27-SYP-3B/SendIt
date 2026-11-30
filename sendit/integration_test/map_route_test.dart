@@ -29,17 +29,25 @@ Future<void> _addPoint(
 ) async {
   await tester.longPressAt(position);
   await tester.pumpAndSettle();
+  expect(find.byType(TextField), findsOneWidget);
   await tester.enterText(find.byType(TextField), name);
   await tester.tap(find.text('Speichern'));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // Navigator cancels the active press when the name dialog opens. Deliver
+  // that framework-generated event so the map can handle the next press.
+  binding.shouldPropagateDevicePointerEvents = true;
 
   testWidgets('Zwei Kartenpunkte setzen und eine Route erstellen', (
     tester,
   ) async {
+    // Keep the system keyboard from resizing the map between the two gestures.
+    tester.testTextInput.register();
+    addTearDown(tester.testTextInput.unregister);
+
     const userId = 'integration-map-route';
     final storage = PointStorage(userId: userId);
     await storage.save([]);
@@ -80,9 +88,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final center = tester.getCenter(find.byType(FlutterMap));
-    await _addPoint(tester, center - const Offset(48, 80), 'Lager');
-    await _addPoint(tester, center + const Offset(48, -80), 'Kunde');
+    final map = tester.getRect(find.byType(FlutterMap));
+    await _addPoint(
+      tester,
+      map.topLeft + Offset(map.width * 0.30, map.height * 0.30),
+      'Lager',
+    );
+    await _addPoint(
+      tester,
+      map.topLeft + Offset(map.width * 0.65, map.height * 0.43),
+      'Kunde',
+    );
     expect(find.text('1. Lager'), findsOneWidget);
     expect(find.text('2. Kunde'), findsOneWidget);
 
