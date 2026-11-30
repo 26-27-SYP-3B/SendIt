@@ -49,23 +49,24 @@ Im Lauf unter **Artifacts → flutter-coverage** liegt der LCOV-Bericht.
 Der Sicherheitscheck **Dependency Vulnerabilities** scannt die in
 `pubspec.lock` festgeschriebenen Flutter-Pakete mit OSV.
 
-Der Android-Integrationstest verwendet die echte Kartenansicht und den
+Der iOS-Integrationstest verwendet die echte Kartenansicht und den
 lokalen Punktspeicher. Kartenkacheln und Serverantwort kommen aus Testdaten,
 sodass der Test ohne Clerk-Konfiguration oder öffentliche Kartenserver läuft.
-Mit einem gestarteten Android-Emulator lässt er sich aus `sendit/` ausführen:
+Mit einem gestarteten iPhone-Simulator lässt er sich aus `sendit/` ausführen.
+`flutter devices` zeigt die ID für `SIMULATOR_ID` an.
 
 ```bash
-flutter test -d emulator-5554 integration_test/map_route_test.dart
+flutter test -d SIMULATOR_ID integration_test/map_route_test.dart
 ```
 
 Für die Merge-Regel auf `Dev` und `main` sind diese GitHub-Actions-Checks
 erforderlich:
 
-- **Android Debug APK**
+- **iOS Simulator Build**
 - **Flutter Tests**
 - **Dart Analysis**
 - **Dart Format**
-- **Android Map Integration**
+- **iOS Map Integration**
 
 ## Fahrerprofil
 
