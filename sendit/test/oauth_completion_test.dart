@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
@@ -13,11 +15,13 @@ class _Auth extends ChangeNotifier implements ClerkAuthState {
   bool isSignedIn = false;
   int transfers = 0;
   bool fail = false;
+  Future<void>? pendingTransfer;
 
   @override
   Future<void> transfer() async {
     transfers++;
     if (fail) throw clerk.ClerkError.external(Exception('Test failure'));
+    await pendingTransfer;
     notifyListeners();
   }
 
@@ -51,19 +55,20 @@ class _TransferableSignUp implements clerk.SignUp {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-clerk.SignIn _signIn(clerk.Status status) => clerk.SignIn(
-  id: 'signin',
-  status: clerk.Status.needsFirstFactor,
-  supportedIdentifiers: const [],
-  supportedFirstFactors: const [],
-  supportedSecondFactors: const [],
-  firstFactorVerification: clerk.Verification(
-    status: status,
-    strategy: clerk.Strategy.oauthGoogle,
-    attempts: 1,
-    expireAt: DateTime(2030),
-  ),
-);
+clerk.SignIn _signIn(clerk.Status status, {String id = 'signin'}) =>
+    clerk.SignIn(
+      id: id,
+      status: clerk.Status.needsFirstFactor,
+      supportedIdentifiers: const [],
+      supportedFirstFactors: const [],
+      supportedSecondFactors: const [],
+      firstFactorVerification: clerk.Verification(
+        status: status,
+        strategy: clerk.Strategy.oauthGoogle,
+        attempts: 1,
+        expireAt: DateTime(2030),
+      ),
+    );
 
 Future<void> _show(WidgetTester tester, _Auth auth) async {
   await tester.pumpWidget(
@@ -121,4 +126,50 @@ void main() {
     expect(find.text('OAuth-Anmeldung erneut abschließen'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('A new attempt can transfer after a previous attempt completed', (
+    tester,
+  ) async {
+    final auth = _Auth()..signIn = _signIn(clerk.Status.transferable);
+    await _show(tester, auth);
+
+    auth.signIn = _signIn(clerk.Status.transferable, id: 'new-attempt');
+    auth.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(auth.transfers, 2);
+  });
+
+  testWidgets('Replacing the auth state detaches the old state listener', (
+    tester,
+  ) async {
+    final previous = _Auth();
+    final current = _Auth()..signIn = _signIn(clerk.Status.transferable);
+    await _show(tester, previous);
+    await _show(tester, current);
+
+    previous.signIn = _signIn(clerk.Status.transferable);
+    previous.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(previous.transfers, 0);
+    expect(current.transfers, 1);
+  });
+
+  testWidgets(
+    'Notifications during a transfer do not start a second transfer',
+    (tester) async {
+      final transfer = Completer<void>();
+      final auth = _Auth()
+        ..signIn = _signIn(clerk.Status.transferable)
+        ..pendingTransfer = transfer.future;
+      await _show(tester, auth);
+
+      auth.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(auth.transfers, 1);
+
+      transfer.complete();
+      await tester.pumpAndSettle();
+      expect(auth.transfers, 1);
+    },
+  );
 }

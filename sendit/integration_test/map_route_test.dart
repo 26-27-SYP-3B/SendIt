@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sendit/map/map_page.dart';
+import 'package:sendit/map/models/map_point.dart';
 import 'package:sendit/map/services/point_storage.dart';
 import 'package:sendit/map/services/routing_service.dart';
 
@@ -32,6 +33,25 @@ Future<void> _addPoint(
   expect(find.byType(TextField), findsOneWidget);
   await tester.enterText(find.byType(TextField), name);
   await tester.tap(find.text('Speichern'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _showMap(
+  WidgetTester tester,
+  String userId, {
+  RoutingService? routing,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: MapPage(
+          userId: userId,
+          routingService: routing,
+          tileProvider: _TestTiles(),
+        ),
+      ),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -75,18 +95,7 @@ void main() {
       );
     });
     addTearDown(client.close);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MapPage(
-            userId: userId,
-            routingService: RoutingService(client: client),
-            tileProvider: _TestTiles(),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _showMap(tester, userId, routing: RoutingService(client: client));
 
     final map = tester.getRect(find.byType(FlutterMap));
     await _addPoint(
@@ -115,5 +124,46 @@ void main() {
     expect(find.text('ca. 5 min'), findsOneWidget);
     final route = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
     expect(route.polylines.single.points, hasLength(2));
+  });
+
+  testWidgets('Kartenpunkte bearbeiten und aus dem Gerätespeicher neu laden', (
+    tester,
+  ) async {
+    tester.testTextInput.register();
+    addTearDown(tester.testTextInput.unregister);
+
+    const userId = 'integration-map-edits';
+    final storage = PointStorage(userId: userId);
+    await storage.save(const [
+      MapPoint(id: 'warehouse', name: 'Lager', latitude: 47.9, longitude: 13.2),
+      MapPoint(id: 'customer', name: 'Kunde', latitude: 48.2, longitude: 14.75),
+    ]);
+    addTearDown(() => storage.save([]));
+
+    await _showMap(tester, userId);
+    await tester.tap(find.text('1. Lager'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Umbenennen'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Depot');
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(find.text('1. Depot'), findsOneWidget);
+
+    await tester.tap(find.text('2. Kunde'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Löschen'));
+    await tester.pumpAndSettle();
+    final saved = await storage.load();
+    expect(saved.single.id, 'warehouse');
+    expect(saved.single.name, 'Depot');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _showMap(tester, userId);
+    expect(find.text('1. Depot'), findsOneWidget);
+    expect(find.text('1. Lager'), findsNothing);
+    expect(find.text('2. Kunde'), findsNothing);
+    final routeButton = find.byKey(const Key('create_route_button'));
+    expect(tester.widget<ButtonStyleButton>(routeButton).onPressed, isNull);
   });
 }
