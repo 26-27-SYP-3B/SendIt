@@ -1,11 +1,14 @@
-
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
+import '../home/home_shell.dart';
 import '../profile/driver_profile.dart';
 import '../profile/profile_card.dart';
+import '../social/friends.dart';
+import '../social/social_api.dart';
+import '../social/social_controller.dart';
+import '../social/social_widgets.dart';
 import 'oauth_completion.dart';
-import '../home/home_shell.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -21,7 +24,7 @@ class AuthGate extends StatelessWidget {
               if (auth.isNotAvailable) {
                 return AuthUnavailable(
                   message:
-                  'Die Anmeldung ist gerade nicht erreichbar. '
+                      'Die Anmeldung ist gerade nicht erreichbar. '
                       'Bitte prüfe deine Internetverbindung.',
                   onRetry: () => auth.safelyCall(context, () async {
                     await auth.refreshClient();
@@ -30,8 +33,30 @@ class AuthGate extends StatelessWidget {
                 );
               }
 
-              if (auth.isSignedIn) {
-                return const HomeShell(start: _SignedInView());
+              if (auth.user case final user? when auth.isSignedIn) {
+                final profile = DriverProfile.fromUser(user);
+                final name = [
+                  profile.name.trim(),
+                  user.name.trim(),
+                  user.username?.trim() ?? '',
+                  'Fahrer ${user.id.substring(user.id.length - 6)}',
+                ].firstWhere((value) => value.isNotEmpty);
+                return HomeShell(
+                  key: ValueKey(user.id),
+                  userId: user.id,
+                  driverName: String.fromCharCodes(name.runes.take(120)),
+                  sessionToken: () async {
+                    if (auth.user?.id != user.id) {
+                      throw const SocialException('unauthenticated');
+                    }
+                    final token = await auth.sessionToken();
+                    if (auth.user?.id != user.id) {
+                      throw const SocialException('unauthenticated');
+                    }
+                    return token.jwt;
+                  },
+                  start: (social) => _SignedInView(social: social),
+                );
               }
 
               return SingleChildScrollView(
@@ -52,7 +77,9 @@ class AuthGate extends StatelessWidget {
 }
 
 class _SignedInView extends StatelessWidget {
-  const _SignedInView();
+  const _SignedInView({required this.social});
+
+  final SocialController? social;
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +107,11 @@ class _SignedInView extends StatelessWidget {
               child: ProfileCard(
                 profile: DriverProfile.fromUser(user),
                 onSave: (profile) => saveDriverProfile(auth, profile),
+                friends: social == null
+                    ? const SocialStatus(
+                        'Die Freundesliste ist noch nicht eingerichtet.',
+                      )
+                    : FriendsInProfile(social: social!),
               ),
             ),
             const SizedBox(height: 24),
