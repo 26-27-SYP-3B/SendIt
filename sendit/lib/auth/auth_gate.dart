@@ -118,9 +118,7 @@ class _SignedInView extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => const SettingsView(),
-                  ),
+                  MaterialPageRoute(builder: (context) => const SettingsView()),
                 );
               },
               icon: const Icon(Icons.settings),
@@ -169,17 +167,13 @@ class _SettingsViewState extends State<SettingsView> {
       return;
     }
 
-    Navigator.of(context).popUntil(
-          (route) => route.isFirst,
-    );
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Einstellungen'),
-      ),
+      appBar: AppBar(title: const Text('Einstellungen')),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -196,9 +190,7 @@ class _SettingsViewState extends State<SettingsView> {
               child: FilledButton.icon(
                 onPressed: _isSigningOut ? null : _signOut,
                 icon: const Icon(Icons.logout),
-                label: Text(
-                  _isSigningOut ? 'Abmelden...' : 'Abmelden',
-                ),
+                label: Text(_isSigningOut ? 'Abmelden...' : 'Abmelden'),
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.red,
                   foregroundColor: Colors.white,
@@ -213,11 +205,7 @@ class _SettingsViewState extends State<SettingsView> {
 }
 
 class AuthUnavailable extends StatelessWidget {
-  const AuthUnavailable({
-    super.key,
-    required this.message,
-    this.onRetry,
-  });
+  const AuthUnavailable({super.key, required this.message, this.onRetry});
 
   final String message;
   final VoidCallback? onRetry;

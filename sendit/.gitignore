@@ -51,6 +51,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 *.png
+!/ios/Runner/Assets.xcassets/**/*.png
 
 # Local Flutter SDK clone
 /flutter/

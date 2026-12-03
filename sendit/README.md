@@ -42,6 +42,32 @@ Nach erfolgreicher Anmeldung oder Registrierung erscheint die Startansicht.
 Die Sitzung wird vom Clerk-SDK über App-Neustarts hinweg gespeichert.
 Die vorgefertigten Clerk-Formulare sind derzeit auf Englisch.
 
+## Continuous Integration
+
+Pull Requests nach `Dev` und `main` starten den Workflow **SendIt CI**.
+Im Lauf unter **Artifacts → flutter-coverage** liegt der LCOV-Bericht.
+Der Sicherheitscheck **Dependency Vulnerabilities** scannt die in
+`pubspec.lock` festgeschriebenen Flutter-Pakete mit OSV.
+
+Der iOS-Integrationstest verwendet die echte Kartenansicht und den
+lokalen Punktspeicher. Kartenkacheln und Serverantwort kommen aus Testdaten,
+sodass der Test ohne Clerk-Konfiguration oder öffentliche Kartenserver läuft.
+Mit einem gestarteten iPhone-Simulator lässt er sich aus `sendit/` ausführen.
+`flutter devices` zeigt die ID für `SIMULATOR_ID` an.
+
+```bash
+flutter test -d SIMULATOR_ID integration_test/map_route_test.dart
+```
+
+Für die Merge-Regel auf `Dev` und `main` sind diese GitHub-Actions-Checks
+erforderlich:
+
+- **iOS Simulator Build**
+- **Flutter Tests**
+- **Dart Analysis**
+- **Dart Format**
+- **iOS Map Integration**
+
 ## Fahrerprofil
 
 In der Startansicht zeigt die Karte **Mein Profil** Name, Wohnort und
