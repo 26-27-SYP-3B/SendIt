@@ -19,12 +19,14 @@ class MapPage extends StatefulWidget {
     this.locationService = const LocationService(),
     this.connectivityService,
     this.routingService,
+    this.tileProvider,
   });
 
   final String userId;
   final LocationService locationService;
   final ConnectivityService? connectivityService;
   final RoutingService? routingService;
+  final TileProvider? tileProvider;
 
   @override
   State<MapPage> createState() => _MapPageState();
@@ -267,6 +269,7 @@ class _MapPageState extends State<MapPage> {
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'at.sendit.app',
               maxNativeZoom: 19,
+              tileProvider: widget.tileProvider,
               errorTileCallback: _onTileError,
             ),
             if (_route != null)
