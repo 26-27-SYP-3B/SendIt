@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import '../rides/controllers/ride_recording_controller.dart';
 import '../rides/services/ride_location_source.dart';
 import '../rides/services/ride_storage.dart';
+import '../rides/services/ride_draft_storage.dart';
 import '../rides/widgets/ride_history_page.dart';
 import '../rides/widgets/ride_recording_panel.dart';
 import 'map_points_controller.dart';
@@ -27,6 +28,7 @@ class MapPage extends StatefulWidget {
     this.routingService,
     this.rideRecording,
     this.tileProvider,
+    this.draftStorage,
   });
 
   final String userId;
@@ -35,6 +37,7 @@ class MapPage extends StatefulWidget {
   final RoutingService? routingService;
   final RideRecordingController? rideRecording;
   final TileProvider? tileProvider;
+  final RideDraftStorage? draftStorage;
 
   @override
   State<MapPage> createState() => _MapPageState();
@@ -74,7 +77,11 @@ class _MapPageState extends State<MapPage> {
         RideRecordingController(
           locationSource: const GeolocatorRideLocationSource(),
           storage: _rideStorage,
+          draftStorage:
+              widget.draftStorage ??
+              FileRideDraftStorage(userId: widget.userId),
         );
+    if (widget.rideRecording == null) unawaited(_rideRecording.initialize());
 
     _connectivity.isOnline().then(_setOnline);
     _connectivitySub = _connectivity.onlineChanges.listen(

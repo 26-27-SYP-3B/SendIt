@@ -15,6 +15,12 @@ class RideSessionGuard {
     if (_isChangingSession) return;
     _isChangingSession = true;
     try {
+      await controller.initialize();
+      if (!context.mounted) return;
+      if (controller.needsRestore) {
+        _showError(context, controller.checkpointError!);
+        return;
+      }
       if (controller.isBusy) {
         _showError(context, 'Bitte warte, bis die Aufzeichnung bereit ist.');
         return;

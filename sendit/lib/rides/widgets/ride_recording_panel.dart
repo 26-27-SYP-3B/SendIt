@@ -76,6 +76,27 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
     );
   }
 
+  Future<void> _discard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Gesicherte Fahrt verwerfen?'),
+        content: const Text('Die GPS-Punkte dieser Fahrt werden gelöscht.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Abbrechen'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Verwerfen'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) await widget.controller.discard();
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
@@ -139,11 +160,48 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
+            if (controller.recovered) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Zwischenstand wiederhergestellt. Du kannst die Fahrt '
+                'fortsetzen, speichern oder verwerfen.',
+              ),
+              TextButton(
+                onPressed: controller.isBusy ? null : _discard,
+                child: const Text('Fahrt verwerfen'),
+              ),
+            ],
+            if (controller.checkpointError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                controller.checkpointError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              TextButton(
+                onPressed: controller.isBusy
+                    ? null
+                    : () async {
+                        if (controller.needsRestore) {
+                          await controller.initialize();
+                        } else {
+                          await controller.checkpoint();
+                        }
+                      },
+                child: const Text('Erneut versuchen'),
+              ),
+              if (controller.needsRestore)
+                TextButton(
+                  onPressed: controller.isBusy ? null : _discard,
+                  child: const Text('Zwischenstand verwerfen'),
+                ),
+            ],
             const SizedBox(height: 8),
             if (state == RideRecordingState.idle)
               FilledButton.icon(
                 key: const Key('start_ride_button'),
-                onPressed: controller.isBusy ? null : controller.start,
+                onPressed: controller.isBusy || controller.needsRestore
+                    ? null
+                    : controller.start,
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Aufzeichnung starten'),
               )
@@ -187,7 +245,11 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                       onPressed: controller.isBusy ? null : _stop,
                       icon: const Icon(Icons.stop),
                       label: Text(
-                        controller.isStopping ? 'Speichert …' : 'Beenden',
+                        controller.isStopping
+                            ? 'Speichert …'
+                            : controller.recovered
+                            ? 'Speichern'
+                            : 'Beenden',
                       ),
                     ),
                   ),

@@ -1,3 +1,5 @@
+import 'rides/fake_ride_draft_storage.dart';
+
 import 'dart:async';
 
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
@@ -101,6 +103,7 @@ Future<void> _showSettings(WidgetTester tester, _Auth auth) async {
     tester,
     auth,
     RideSessionScope(
+      draftStorage: MemoryRideDraftStorage(),
       userId: auth.user.id,
       child: Scaffold(
         body: Builder(
@@ -187,6 +190,7 @@ void main() {
         tester,
         auth,
         RideSessionScope(
+          draftStorage: MemoryRideDraftStorage(),
           userId: auth.user.id,
           child: Scaffold(
             body: HomeShell(

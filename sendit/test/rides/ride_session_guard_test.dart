@@ -1,3 +1,5 @@
+import 'fake_ride_draft_storage.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -37,6 +39,7 @@ void main() {
     source = FakeRideLocationSource();
     storage = _Storage();
     controller = RideRecordingController(
+      draftStorage: MemoryRideDraftStorage(),
       locationSource: source,
       storage: storage,
     );
@@ -128,6 +131,7 @@ void main() {
       expect(signOuts, 0);
       expect(controller.state, state);
       expect(controller.points, hasLength(1));
+      await tester.runAsync(controller.pause);
     });
 
     testWidgets('Verwirft ${paused ? 'pausierte' : 'laufende'} Fahrt bewusst', (
@@ -202,6 +206,7 @@ void main() {
     expect(signOuts, 0);
     expect(controller.state, RideRecordingState.recording);
     expect(controller.points, hasLength(1));
+    await tester.runAsync(controller.pause);
   });
 
   testWidgets('Parallele Abmeldewege erzeugen nur einen Dialog', (
@@ -229,6 +234,7 @@ void main() {
     source.pendingPermission!.complete(true);
     await start;
     expect(controller.state, RideRecordingState.recording);
+    await tester.runAsync(controller.pause);
   });
 
   testWidgets(
@@ -244,6 +250,7 @@ void main() {
       await guard.run(context, () async => signOuts++);
       expect(signOuts, 1);
       expect(await controller.start(), isTrue);
+      await tester.runAsync(controller.pause);
     },
   );
 }

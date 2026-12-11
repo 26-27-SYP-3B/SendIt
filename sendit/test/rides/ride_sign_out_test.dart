@@ -1,3 +1,5 @@
+import 'fake_ride_draft_storage.dart';
+
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
@@ -77,6 +79,7 @@ void main() {
       final source = FakeRideLocationSource();
       final storage = RideStorage(userId: 'rider');
       final controller = RideRecordingController(
+        draftStorage: MemoryRideDraftStorage(),
         locationSource: source,
         storage: storage,
       );

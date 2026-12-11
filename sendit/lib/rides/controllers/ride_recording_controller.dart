@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/ride.dart';
+import '../services/ride_draft_storage.dart';
 import '../services/ride_location_source.dart';
 import '../services/ride_storage.dart';
 
@@ -14,11 +15,13 @@ class RideRecordingController extends ChangeNotifier {
   RideRecordingController({
     required this._locationSource,
     required this._storage,
+    required this._draftStorage,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
   final RideLocationSource _locationSource;
   final RideStorage _storage;
+  final RideDraftStorage _draftStorage;
   final DateTime Function() _now;
   final List<RideTrackPoint> _points = [];
 
@@ -35,15 +38,120 @@ class RideRecordingController extends ChangeNotifier {
   bool _isChangingSession = false;
   bool _disposed = false;
   String? _errorMessage;
+  String? _checkpointError;
+  bool _isRestoring = false;
+  bool _initialized = false;
+  bool _recovered = false;
+  Future<void>? _initialization;
+  Future<bool>? _draftWrite;
+  Ride? _pendingDraft;
+  Timer? _checkpointTimer;
 
   RideRecordingState get state => _state;
   List<RideTrackPoint> get points => List.unmodifiable(_points);
   DateTime? get startedAt => _startedAt;
   double get distanceMeters => _distanceMeters;
   String? get errorMessage => _errorMessage;
+  String? get checkpointError => _checkpointError;
+  bool get recovered => _recovered;
+  bool get needsRestore => !_initialized;
   bool get isStopping => _isStopping;
   bool get isBusy =>
-      _isStarting || _isPausing || _isStopping || _isChangingSession;
+      _isStarting ||
+      _isPausing ||
+      _isStopping ||
+      _isChangingSession ||
+      _isRestoring;
+
+  Future<void> initialize() {
+    if (_initialized || _disposed) return Future<void>.value();
+    return _initialization ??= _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    _isRestoring = true;
+    notifyListeners();
+    try {
+      final draft = await _draftStorage.load();
+      if (_disposed) return;
+      if (draft != null) {
+        final saved = await _storage.load();
+        if (_disposed) return;
+        if (saved.any((ride) => ride.id == draft.id)) {
+          // Ein Absturz zwischen Historie-Speichern und Entwurf-Löschen.
+          await _draftStorage.clear();
+        } else {
+          _startedAt = draft.startedAt;
+          _points.addAll(draft.points);
+          _distanceMeters = draft.distanceMeters;
+          _recordedDuration = Duration(seconds: draft.durationSeconds);
+          _state = RideRecordingState.paused;
+          _beginNewSegment = true;
+          _recovered = true;
+        }
+      }
+      _initialized = true;
+      _checkpointError = null;
+    } catch (_) {
+      _checkpointError =
+          'Die gesicherte Fahrt konnte nicht geladen werden. '
+          'Bitte versuche es erneut. Sie wird nicht überschrieben.';
+    } finally {
+      _isRestoring = false;
+      _initialization = null;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Ride _snapshot() => Ride(
+    id: _startedAt!.microsecondsSinceEpoch.toString(),
+    startedAt: _startedAt!,
+    endedAt: _now(),
+    distanceMeters: _distanceMeters,
+    durationSeconds: duration.inSeconds,
+    points: List.unmodifiable(_points),
+  );
+
+  /// Wartet auf den jüngsten Zwischenstand; langsame Schreibvorgänge sammeln
+  /// höchstens einen weiteren Snapshot statt einer unbegrenzten Warteschlange.
+  Future<bool> checkpoint() {
+    if (_disposed || _startedAt == null || _isStopping) {
+      return _draftWrite ?? Future<bool>.value(true);
+    }
+    _pendingDraft = _snapshot();
+    return _draftWrite ??= _writeDrafts();
+  }
+
+  Future<bool> _writeDrafts() async {
+    var succeeded = true;
+    try {
+      while (_pendingDraft != null) {
+        final draft = _pendingDraft!;
+        _pendingDraft = null;
+        try {
+          await _draftStorage.save(draft);
+          _checkpointError = null;
+          succeeded = true;
+        } catch (_) {
+          _checkpointError =
+              'Zwischenspeichern fehlgeschlagen. Die Fahrt '
+              'ist noch im Speicher. Bitte Speicherplatz prüfen und erneut sichern.';
+          succeeded = false;
+        }
+      }
+      return succeeded;
+    } finally {
+      _draftWrite = null;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  void _startCheckpointTimer() {
+    _checkpointTimer?.cancel();
+    _checkpointTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(checkpoint());
+    });
+  }
 
   Duration get duration {
     if (_state == RideRecordingState.recording && _segmentStartedAt != null) {
@@ -59,6 +167,10 @@ class RideRecordingController extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
+      await initialize();
+      if (_disposed || !_initialized || _state != RideRecordingState.idle) {
+        return false;
+      }
       final permitted = await _locationSource.requestPermission();
       if (_disposed) return false;
       if (!permitted) {
@@ -66,10 +178,13 @@ class RideRecordingController extends ChangeNotifier {
         return false;
       }
 
-      _listenToPositions();
       _startedAt = _now();
+      _state = RideRecordingState.paused;
+      if (!await checkpoint() || _disposed) return false;
+      _listenToPositions();
       _segmentStartedAt = _startedAt;
       _state = RideRecordingState.recording;
+      _startCheckpointTimer();
       return true;
     } catch (_) {
       _errorMessage = 'Die GPS-Aufzeichnung konnte nicht gestartet werden.';
@@ -121,6 +236,7 @@ class RideRecordingController extends ChangeNotifier {
       ),
     );
     _beginNewSegment = false;
+    unawaited(checkpoint());
     notifyListeners();
   }
 
@@ -133,6 +249,7 @@ class RideRecordingController extends ChangeNotifier {
   Future<void> _pause([String? message]) async {
     if (_disposed || isBusy || _state != RideRecordingState.recording) return;
     _isPausing = true;
+    _checkpointTimer?.cancel();
     _recordedDuration += _now().difference(_segmentStartedAt!);
     _segmentStartedAt = null;
     _state = RideRecordingState.paused;
@@ -146,6 +263,7 @@ class RideRecordingController extends ChangeNotifier {
     } catch (_) {
       _errorMessage = 'Die GPS-Verbindung konnte nicht sauber beendet werden.';
     } finally {
+      await checkpoint();
       _isPausing = false;
       if (!_disposed) notifyListeners();
     }
@@ -167,6 +285,9 @@ class RideRecordingController extends ChangeNotifier {
       _listenToPositions();
       _segmentStartedAt = _now();
       _state = RideRecordingState.recording;
+      _recovered = false;
+      _startCheckpointTimer();
+      await checkpoint();
     } catch (_) {
       _errorMessage = 'Die GPS-Aufzeichnung konnte nicht fortgesetzt werden.';
     } finally {
@@ -178,6 +299,7 @@ class RideRecordingController extends ChangeNotifier {
   Future<Ride?> stop() async {
     if (_disposed || isBusy || _state == RideRecordingState.idle) return null;
     _isStopping = true;
+    _checkpointTimer?.cancel();
     _errorMessage = null;
 
     if (_state == RideRecordingState.recording) {
@@ -205,7 +327,9 @@ class RideRecordingController extends ChangeNotifier {
 
     try {
       await subscription?.cancel();
+      await _draftWrite;
       if (ride != null) await _storage.add(ride);
+      await _draftStorage.clear();
       _reset();
       return ride;
     } catch (_) {
@@ -213,6 +337,7 @@ class RideRecordingController extends ChangeNotifier {
       return null;
     } finally {
       _isStopping = false;
+      if (!_disposed && _state != RideRecordingState.idle) await checkpoint();
       if (!_disposed) notifyListeners();
     }
   }
@@ -222,9 +347,21 @@ class RideRecordingController extends ChangeNotifier {
     if (_disposed || isBusy) return false;
     if (_state == RideRecordingState.recording) await pause();
     if (_disposed || isBusy) return false;
-    _reset();
+    _isStopping = true;
     notifyListeners();
-    return true;
+    try {
+      await _draftWrite;
+      await _draftStorage.clear();
+      _reset();
+      _initialized = true;
+      return true;
+    } catch (_) {
+      _errorMessage = 'Die gesicherte Fahrt konnte nicht verworfen werden.';
+      return false;
+    } finally {
+      _isStopping = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   /// Verhindert einen neuen Start, während Clerk die Sitzung beendet/wechselt.
@@ -249,11 +386,15 @@ class RideRecordingController extends ChangeNotifier {
     _beginNewSegment = true;
     _points.clear();
     _errorMessage = null;
+    _checkpointError = null;
+    _recovered = false;
+    _checkpointTimer?.cancel();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _checkpointTimer?.cancel();
     _positionSubscription?.cancel();
     super.dispose();
   }

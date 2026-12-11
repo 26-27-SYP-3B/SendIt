@@ -1,3 +1,5 @@
+import 'fake_ride_draft_storage.dart';
+
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +52,7 @@ void main() {
     final source = FakeRideLocationSource();
     var now = DateTime.utc(2026, 11, 23, 10);
     final controller = RideRecordingController(
+      draftStorage: MemoryRideDraftStorage(),
       locationSource: source,
       storage: RideStorage(userId: 'test'),
       now: () => now,
@@ -89,6 +92,7 @@ void main() {
     final source = FakeRideLocationSource();
     var now = DateTime.utc(2026, 11, 23, 10);
     final controller = RideRecordingController(
+      draftStorage: MemoryRideDraftStorage(),
       locationSource: source,
       storage: RideStorage(userId: 'pause-test'),
       now: () => now,
@@ -119,6 +123,7 @@ void main() {
     final source = FakeRideLocationSource();
     var now = DateTime.utc(2026, 11, 23, 10);
     final controller = RideRecordingController(
+      draftStorage: MemoryRideDraftStorage(),
       locationSource: source,
       storage: RideStorage(userId: 'pause-distance-test'),
       now: () => now,
@@ -155,6 +160,7 @@ void main() {
   test('Start wird ohne Standortberechtigung abgelehnt', () async {
     final source = FakeRideLocationSource()..permissionGranted = false;
     final controller = RideRecordingController(
+      draftStorage: MemoryRideDraftStorage(),
       locationSource: source,
       storage: RideStorage(userId: 'denied-test'),
     );
@@ -170,6 +176,7 @@ void main() {
     final permission = Completer<bool>();
     final source = FakeRideLocationSource()..pendingPermission = permission;
     final controller = RideRecordingController(
+      draftStorage: MemoryRideDraftStorage(),
       locationSource: source,
       storage: RideStorage(userId: 'double-start-test'),
     );
@@ -189,6 +196,7 @@ void main() {
     final permission = Completer<bool>();
     final source = FakeRideLocationSource()..pendingPermission = permission;
     final controller = RideRecordingController(
+      draftStorage: MemoryRideDraftStorage(),
       locationSource: source,
       storage: RideStorage(userId: 'dispose-test'),
     );
@@ -207,6 +215,7 @@ void main() {
       final source = FakeRideLocationSource();
       final storage = FailingRideStorage();
       final controller = RideRecordingController(
+        draftStorage: MemoryRideDraftStorage(),
         locationSource: source,
         storage: storage,
       );
