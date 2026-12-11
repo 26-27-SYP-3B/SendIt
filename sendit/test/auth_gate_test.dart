@@ -188,7 +188,16 @@ void main() {
         auth,
         RideSessionScope(
           userId: auth.user.id,
-          child: const Scaffold(body: HomeShell(start: Text('Startansicht'))),
+          child: Scaffold(
+            body: HomeShell(
+              userId: auth.user.id,
+              driverName: 'Testfahrer',
+              sessionToken: () async =>
+                  throw StateError('Chat ist deaktiviert'),
+              start: (_) => const Text('Startansicht'),
+              socialUrl: '',
+            ),
+          ),
         ),
       );
 

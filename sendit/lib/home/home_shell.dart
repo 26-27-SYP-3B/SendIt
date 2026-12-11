@@ -1,60 +1,154 @@
-import 'package:clerk_flutter/clerk_flutter.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
 import '../rides/widgets/ride_session_scope.dart';
+import '../social/chat.dart';
+import '../social/social_api.dart';
+import '../social/social_controller.dart';
+import '../social/social_widgets.dart';
 
-/// Hauptbereich nach dem Login mit Navigation zwischen Start und Karte.
-///
-/// [start] ist die bisherige Startansicht aus `auth_gate.dart`, damit andere
-/// Features (Profil, Abmelden, ...) dort weiter ergänzt werden können.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.start});
+  const HomeShell({
+    super.key,
+    required this.userId,
+    required this.driverName,
+    required this.sessionToken,
+    required this.start,
+    this.socialUrl = const String.fromEnvironment('SENDIT_API_URL'),
+  });
 
-  final Widget start;
+  final String userId;
+  final String driverName;
+  final Future<String> Function() sessionToken;
+  final Widget Function(SocialController?) start;
+  final String socialUrl;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
+  SocialController? _social;
   int _index = 0;
 
   @override
-  Widget build(BuildContext context) {
-    final user = ClerkAuth.userOf(context)!;
+  void initState() {
+    super.initState();
+    final url = Uri.tryParse(widget.socialUrl.trim());
+    if (url != null &&
+        url.scheme == 'https' &&
+        url.host.isNotEmpty &&
+        url.userInfo.isEmpty &&
+        !url.hasQuery &&
+        !url.hasFragment) {
+      _social = SocialController(
+        SocialApi(url, () => widget.sessionToken()),
+        widget.userId,
+        widget.driverName,
+      );
+    }
+    _social?.addListener(_updateBadge);
+  }
 
+  @override
+  void didUpdateWidget(HomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.driverName != widget.driverName) {
+      _social?.updateName(widget.driverName);
+    }
+  }
+
+  void _updateBadge() => setState(() {});
+  void _selectTab(int index) => setState(() => _index = index);
+
+  @override
+  void dispose() {
+    _social?.removeListener(_updateBadge);
+    _social?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = _social?.overview?.unread ?? 0;
     return Column(
       children: [
         Expanded(
           child: IndexedStack(
             index: _index,
             children: [
-              widget.start,
+              widget.start(_social),
               MapPage(
-                key: ValueKey(user.id),
-                userId: user.id,
+                key: ValueKey(widget.userId),
+                userId: widget.userId,
                 rideRecording: RideSessionScope.of(context).controller,
               ),
+              if (_social case final SocialController social)
+                ChatList(social: social)
+              else
+                const Center(
+                  child: SocialStatus(
+                    'Der Chat-Dienst ist noch nicht eingerichtet.',
+                  ),
+                ),
             ],
           ),
         ),
-        NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Start',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.map_outlined),
-              selectedIcon: Icon(Icons.map),
-              label: 'Karte',
-            ),
-          ],
-        ),
+        if (usesCupertino(context))
+          CupertinoTabBar(
+            currentIndex: _index,
+            onTap: _selectTab,
+            items: [
+              const BottomNavigationBarItem(
+                icon: Icon(CupertinoIcons.house),
+                activeIcon: Icon(CupertinoIcons.house_fill),
+                label: 'Start',
+              ),
+              const BottomNavigationBarItem(
+                icon: Icon(CupertinoIcons.map),
+                activeIcon: Icon(CupertinoIcons.map_fill),
+                label: 'Karte',
+              ),
+              BottomNavigationBarItem(
+                icon: UnreadBadge(
+                  count: unread,
+                  child: Icon(
+                    _index == 2
+                        ? CupertinoIcons.chat_bubble_fill
+                        : CupertinoIcons.chat_bubble,
+                  ),
+                ),
+                label: 'Chats',
+              ),
+            ],
+          )
+        else
+          NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: _selectTab,
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Start',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                selectedIcon: Icon(Icons.map),
+                label: 'Karte',
+              ),
+              NavigationDestination(
+                icon: UnreadBadge(
+                  count: unread,
+                  child: Icon(
+                    _index == 2 ? Icons.chat_bubble : Icons.chat_bubble_outline,
+                  ),
+                ),
+                label: 'Chats',
+              ),
+            ],
+          ),
       ],
     );
   }

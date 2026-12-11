@@ -112,6 +112,37 @@ eingecheckt und muss nach `flutter clean` gegebenenfalls neu angelegt werden.
 Zum Ausführen wird ein angeschlossenes iPhone oder eine installierte
 iOS-Simulator-Laufzeit in Xcode benötigt.
 
+## Freundschaften und Chats
+
+Freundschaften und Nachrichten werden von einem gemeinsamen Dienst gespeichert.
+Er verwendet die bestehende Clerk-Sitzung der App und SQLite für die Daten.
+Alle Geräte müssen dieselbe Dienst-URL und dieselbe Clerk-Anwendung verwenden.
+
+1. Im Verzeichnis `server` mit Node.js 24 oder neuer `npm ci` ausführen.
+2. `CLERK_ISSUER` auf die HTTPS-Adresse der Clerk Frontend API aus dem
+   Clerk Dashboard setzen, zum Beispiel `https://beispiel.clerk.accounts.dev`.
+   `SENDIT_DB_PATH` kann auf einen dauerhaften Dateipfad gesetzt werden.
+3. Den Dienst mit `npm start` starten. Standardmäßig lauscht er auf
+   `127.0.0.1:3000`. Bei Bedarf lassen sich `HOST` und `PORT` setzen.
+4. Eine vom iPhone erreichbare HTTPS-Adresse auf den Dienst leiten und in
+   `clerk.local.json` als `SENDIT_API_URL` eintragen. Der Proxy muss die
+   Antwort von `/events` ohne Pufferung an die App weiterleiten. Den Dienst
+   als eine Instanz mit dauerhaftem Zugriff auf die Datenbank betreiben.
+5. Die App mit der aktualisierten Konfiguration neu starten.
+
+Andere Fahrer erscheinen in der Suche, sobald sie sich mit dieser Version
+angemeldet haben. Das Verzeichnis zeigt den Profil- oder Clerk-Anzeigenamen.
+Wer noch keinen Namen hinterlegt hat, erhält einen Kurznamen aus der Konto-ID.
+
+Der Server-Integrationstest läuft mit `npm test` im Verzeichnis `server`.
+Für den Test auf zwei iPhones oder Simulatoren zwei Clerk-Konten anmelden.
+Im Profil nach dem zweiten Fahrer suchen, eine Anfrage senden, ablehnen
+und erneut senden. Nach dem Annehmen muss die Freundschaft auf beiden
+Geräten im Profil erscheinen. Einen Chat öffnen, eine Nachricht senden und
+auf dem zweiten Gerät die Ungelesen-Markierung prüfen. Beim Öffnen des Chats
+muss die Markierung verschwinden. Anschließend eine Nachricht im offenen Chat
+empfangen und die Freundschaft entfernen.
+
 ## Prüfen
 
 ### Fahrtenaufzeichnung und Abmelden
