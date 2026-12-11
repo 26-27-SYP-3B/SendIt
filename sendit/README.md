@@ -88,6 +88,29 @@ iOS-Simulator-Laufzeit in Xcode benötigt.
 
 ## Prüfen
 
+### Fahrtenaufzeichnung und Abmelden
+
+Bei laufender oder pausierter Fahrt bieten die Einstellungen und das
+Clerk-Benutzermenü vor dem Abmelden **Speichern**, **Verwerfen** und
+**Abbrechen** an. Dasselbe gilt beim Kontowechsel. Erst nach erfolgreichem
+Speichern wird die Sitzung beendet; bei einem Schreibfehler bleibt die Fahrt
+pausiert und kann erneut gespeichert werden. Ohne GPS-Punkte ist nur das
+bewusste Verwerfen oder Abbrechen möglich.
+
+Die Widget-Tests prüfen die echten Einstellungs- und Clerk-Buttons mit einem
+lokalen Auth-Testdouble. Folgende Geräteprüfungen bleiben zusätzlich nötig:
+
+1. Über Clerk anmelden, eine Fahrt starten und GPS-Punkte erfassen.
+2. Auf Android und iPhone den Bildschirm sperren, weitergehen, entsperren und
+   prüfen, dass zusätzliche Punkte und die Fahrtdauer aufgezeichnet wurden.
+3. Sowohl laufend als auch pausiert über Einstellungen und Clerk abmelden:
+   Abbrechen erhält die Fahrt; Speichern erhält sie nach erneutem Login in der
+   Historie; Verwerfen legt keinen neuen Historieneintrag an.
+4. Bei mehreren Konten wechseln und prüfen, dass die Fahrt ausschließlich in
+   der Historie des ursprünglichen Benutzers liegt.
+
+### Automatisierte Tests
+
 ```bash
 flutter analyze
 flutter test

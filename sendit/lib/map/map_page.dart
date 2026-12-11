@@ -25,12 +25,14 @@ class MapPage extends StatefulWidget {
     this.locationService = const LocationService(),
     this.connectivityService,
     this.routingService,
+    this.rideRecording,
   });
 
   final String userId;
   final LocationService locationService;
   final ConnectivityService? connectivityService;
   final RoutingService? routingService;
+  final RideRecordingController? rideRecording;
 
   @override
   State<MapPage> createState() => _MapPageState();
@@ -65,10 +67,12 @@ class _MapPageState extends State<MapPage> {
     _connectivity = widget.connectivityService ?? ConnectivityService();
     _routing = widget.routingService ?? RoutingService();
     _rideStorage = RideStorage(userId: widget.userId);
-    _rideRecording = RideRecordingController(
-      locationSource: const GeolocatorRideLocationSource(),
-      storage: _rideStorage,
-    );
+    _rideRecording =
+        widget.rideRecording ??
+        RideRecordingController(
+          locationSource: const GeolocatorRideLocationSource(),
+          storage: _rideStorage,
+        );
 
     _connectivity.isOnline().then(_setOnline);
     _connectivitySub = _connectivity.onlineChanges.listen(
@@ -80,7 +84,7 @@ class _MapPageState extends State<MapPage> {
   @override
   void dispose() {
     _connectivitySub?.cancel();
-    _rideRecording.dispose();
+    if (widget.rideRecording == null) _rideRecording.dispose();
     _points
       ..removeListener(_onPointsChanged)
       ..dispose();

@@ -2,6 +2,7 @@ import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
+import '../rides/widgets/ride_session_scope.dart';
 
 /// Hauptbereich nach dem Login mit Navigation zwischen Start und Karte.
 ///
@@ -30,7 +31,11 @@ class _HomeShellState extends State<HomeShell> {
             index: _index,
             children: [
               widget.start,
-              MapPage(key: ValueKey(user.id), userId: user.id),
+              MapPage(
+                key: ValueKey(user.id),
+                userId: user.id,
+                rideRecording: RideSessionScope.of(context).controller,
+              ),
             ],
           ),
         ),

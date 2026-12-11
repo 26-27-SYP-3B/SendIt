@@ -32,6 +32,7 @@ class RideRecordingController extends ChangeNotifier {
   bool _isStarting = false;
   bool _isPausing = false;
   bool _isStopping = false;
+  bool _isChangingSession = false;
   bool _disposed = false;
   String? _errorMessage;
 
@@ -41,7 +42,8 @@ class RideRecordingController extends ChangeNotifier {
   double get distanceMeters => _distanceMeters;
   String? get errorMessage => _errorMessage;
   bool get isStopping => _isStopping;
-  bool get isBusy => _isStarting || _isPausing || _isStopping;
+  bool get isBusy =>
+      _isStarting || _isPausing || _isStopping || _isChangingSession;
 
   Duration get duration {
     if (_state == RideRecordingState.recording && _segmentStartedAt != null) {
@@ -211,6 +213,29 @@ class RideRecordingController extends ChangeNotifier {
       return null;
     } finally {
       _isStopping = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Verwirft eine Fahrt nur nach einer ausdrücklichen Benutzerentscheidung.
+  Future<bool> discard() async {
+    if (_disposed || isBusy) return false;
+    if (_state == RideRecordingState.recording) await pause();
+    if (_disposed || isBusy) return false;
+    _reset();
+    notifyListeners();
+    return true;
+  }
+
+  /// Verhindert einen neuen Start, während Clerk die Sitzung beendet/wechselt.
+  Future<void> changeSession(Future<void> Function() action) async {
+    if (_disposed || isBusy || _state != RideRecordingState.idle) return;
+    _isChangingSession = true;
+    notifyListeners();
+    try {
+      await action();
+    } finally {
+      _isChangingSession = false;
       if (!_disposed) notifyListeners();
     }
   }
