@@ -16,11 +16,7 @@ void main() {
       distanceMeters: 1250,
       durationSeconds: 900,
       points: [
-        RideTrackPoint(
-          latitude: 48.3,
-          longitude: 14.28,
-          timestamp: startedAt,
-        ),
+        RideTrackPoint(latitude: 48.3, longitude: 14.28, timestamp: startedAt),
       ],
     );
 
@@ -42,11 +38,7 @@ void main() {
       distanceMeters: 2000,
       durationSeconds: 600,
       points: [
-        RideTrackPoint(
-          latitude: 48.3,
-          longitude: 14.28,
-          timestamp: startedAt,
-        ),
+        RideTrackPoint(latitude: 48.3, longitude: 14.28, timestamp: startedAt),
       ],
     );
 

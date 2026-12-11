@@ -60,9 +60,7 @@ class GeolocatorRideLocationSource implements RideLocationSource {
       );
     }
 
-    return Geolocator.getPositionStream(
-      locationSettings: settings,
-    ).map(
+    return Geolocator.getPositionStream(locationSettings: settings).map(
       (position) => RideTrackPoint(
         latitude: position.latitude,
         longitude: position.longitude,
