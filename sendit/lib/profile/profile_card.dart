@@ -5,10 +5,16 @@ import 'edit_profile_page.dart';
 
 /// Shows the driver profile with a button that opens [EditProfilePage].
 class ProfileCard extends StatelessWidget {
-  const ProfileCard({super.key, required this.profile, required this.onSave});
+  const ProfileCard({
+    super.key,
+    required this.profile,
+    required this.onSave,
+    this.friends,
+  });
 
   final DriverProfile profile;
   final SaveDriverProfile onSave;
+  final Widget? friends;
 
   Future<void> _edit(BuildContext context) {
     return Navigator.of(context).push<DriverProfile>(
@@ -23,12 +29,17 @@ class ProfileCard extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Card(
+      semanticContainer: false,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Mein Profil', style: theme.textTheme.titleMedium),
+            Semantics(
+              container: true,
+              header: true,
+              child: Text('Mein Profil', style: theme.textTheme.titleMedium),
+            ),
             const SizedBox(height: 16),
             _ProfileField(label: 'Name', value: profile.name),
             _ProfileField(label: 'Wohnort', value: profile.location),
@@ -42,6 +53,7 @@ class ProfileCard extends StatelessWidget {
                 label: const Text('Profil bearbeiten'),
               ),
             ),
+            ?friends,
           ],
         ),
       ),

@@ -112,6 +112,35 @@ eingecheckt und muss nach `flutter clean` gegebenenfalls neu angelegt werden.
 Zum Ausführen wird ein angeschlossenes iPhone oder eine installierte
 iOS-Simulator-Laufzeit in Xcode benötigt.
 
+## Freundschaftsanfragen
+
+Unter **Mein Profil → Freunde hinzufügen** lassen sich Fahrer nach ihrem
+Profil- oder Clerk-Anzeigenamen suchen. Ohne Suchbegriff zeigt die Ansicht
+offene Anfragen und eine Auswahl weiterer Fahrer. Fahrer erscheinen, sobald
+sie sich mit eingerichteter Dienst-URL in der App angemeldet haben. Anfragen
+lassen sich direkt in der jeweiligen Zeile senden, annehmen und ablehnen.
+Angenommene Freunde erscheinen im Profil beider Konten und lassen sich dort
+auch entfernen.
+
+Der gemeinsame Dienst speichert Freundschaften in SQLite und prüft die
+Clerk-Sitzung bei jedem Zugriff.
+
+1. In `sendit/server` mit Node.js 24 oder neuer `npm ci` ausführen.
+2. `CLERK_ISSUER` auf die HTTPS-Adresse der Clerk Frontend API aus dem
+   Clerk Dashboard setzen. Mit `SENDIT_DB_PATH` lässt sich ein dauerhafter
+   Datenbankpfad festlegen. Ohne Angabe verwendet der Dienst `sendit.sqlite`.
+3. Den Dienst mit `npm start` starten. Standardmäßig lauscht er auf
+   `127.0.0.1:3000`. Bei Bedarf lassen sich `HOST` und `PORT` setzen.
+4. Die vom iPhone erreichbare HTTPS-Adresse des Dienstes in
+   `clerk.local.json` unter `SENDIT_API_URL` eintragen. Beide Konten
+   verwenden dieselbe Clerk-Anwendung und Dienst-URL. Falls ein Reverse Proxy
+   eingesetzt wird, muss er `/events` ohne Pufferung weiterleiten.
+5. Die App mit der aktualisierten Konfiguration neu starten.
+
+Bei einem Update App und Dienst gemeinsam aktualisieren. Der Dienst
+übernimmt bestehende Freundschaften und offene Anfragen beim Start.
+Die Servertests laufen mit `npm test` in `sendit/server`.
+
 ## Prüfen
 
 ```bash
