@@ -7,7 +7,7 @@ import test from 'node:test';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createSessionVerifier } from './auth.js';
 import { createSocialServer } from './server.js';
-import { SocialStore } from './store.js';
+import { HISTORY_LIMIT, SocialStore } from './store.js';
 
 test('friendship and private chat across authenticated accounts', async (t) => {
   const issuer = 'https://sendit.clerk.example';
@@ -94,6 +94,15 @@ test('friendship and private chat across authenticated accounts', async (t) => {
 
   await api(anna, '/friends/user_ben', 'POST');
   await nextEvent();
+  await api(ben, '/friends/user_anna', 'DELETE');
+  assert.equal((await api(ben, '/overview')).incoming[0].id, 'user_anna');
+  await api(anna, '/friends/user_ben', 'DELETE');
+  await nextEvent();
+  assert.deepEqual((await api(ben, '/overview')).incoming, []);
+  assert.deepEqual((await api(anna, '/overview')).outgoing, []);
+
+  await api(anna, '/friends/user_ben', 'POST');
+  await nextEvent();
   await api(ben, '/friends/user_anna', 'PATCH', { accept: true });
   await nextEvent();
   assert.equal((await api(ben, '/overview')).friends[0].id, 'user_anna');
@@ -135,4 +144,40 @@ test('friendship and private chat across authenticated accounts', async (t) => {
   assert.deepEqual((await api(ben, '/overview')).friends, []);
   await api(ben, '/chat/user_anna', 'GET', undefined, 403);
   await api(anna, '/chat/user_ben', 'POST', { text: 'Hallo', clientId: 'removed' }, 403);
+});
+
+test('drivers need a profile before sending requests', () => {
+  const store = new SocialStore(':memory:');
+  try {
+    store.saveDriver('user_anna', 'Anna');
+    assert.throws(() => store.request('user_ghost', 'user_anna'), { code: 'profile_missing' });
+    assert.throws(() => store.request('user_anna', 'user_ghost'), { code: 'driver_not_found' });
+    assert.throws(() => store.db.prepare(`
+      INSERT INTO friendships (first_id, second_id, requester) VALUES ('user_anna', 'user_x', 'user_anna')
+    `).run(), /FOREIGN KEY/);
+  } finally {
+    store.close();
+  }
+});
+
+test('opening a chat returns only the latest messages', () => {
+  const store = new SocialStore(':memory:');
+  try {
+    store.saveDriver('user_anna', 'Anna');
+    store.saveDriver('user_ben', 'Ben');
+    store.request('user_anna', 'user_ben');
+    store.respond('user_ben', 'user_anna', true);
+    const total = HISTORY_LIMIT + 5;
+    for (let i = 0; i < total; i++) {
+      store.sendMessage('user_anna', 'user_ben', `draft-${i}`, `Nachricht ${i}`);
+    }
+    const latest = store.messages('user_ben', 'user_anna', 0);
+    assert.equal(latest.length, HISTORY_LIMIT);
+    assert.equal(latest.at(-1).text, `Nachricht ${total - 1}`);
+    assert.equal(latest[0].text, 'Nachricht 5');
+    assert.ok(latest.every((message, i) => i === 0 || message.id > latest[i - 1].id));
+    assert.equal(store.messages('user_ben', 'user_anna', latest[0].id - 3).length, HISTORY_LIMIT + 2);
+  } finally {
+    store.close();
+  }
 });

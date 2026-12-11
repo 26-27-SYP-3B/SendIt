@@ -81,6 +81,7 @@ class SocialException implements Exception {
       'Diese Person hat dir bereits eine Anfrage geschickt.',
     'request_unavailable' => 'Diese Anfrage ist nicht mehr verfügbar.',
     'driver_not_found' => 'Dieses Fahrerprofil ist nicht mehr verfügbar.',
+    'profile_missing' => 'Dein Fahrerprofil wird noch eingerichtet. Bitte versuche es gleich erneut.',
     'unauthenticated' => 'Deine Sitzung konnte nicht bestätigt werden.',
     _ => 'Der Dienst ist gerade nicht erreichbar.',
   };

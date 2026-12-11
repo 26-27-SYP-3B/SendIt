@@ -13,6 +13,9 @@ function pair(user, peer) {
   return user < peer ? [user, peer] : [peer, user];
 }
 
+// Number of messages returned when a chat is opened without a cursor.
+export const HISTORY_LIMIT = 200;
+
 function searchKey(name) {
   return name.normalize('NFKC').toLowerCase();
 }
@@ -22,6 +25,7 @@ export class SocialStore {
     this.db = new DatabaseSync(filename);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
       CREATE TABLE IF NOT EXISTS drivers (
         id TEXT PRIMARY KEY NOT NULL,
         name TEXT NOT NULL,
@@ -108,9 +112,9 @@ export class SocialStore {
 
   request(user, peer) {
     const [first, second] = pair(user, peer);
-    if (!this.db.prepare('SELECT 1 FROM drivers WHERE id = ?').get(peer)) {
-      throw new SocialError(404, 'driver_not_found');
-    }
+    const exists = this.db.prepare('SELECT 1 FROM drivers WHERE id = ?');
+    if (!exists.get(user)) throw new SocialError(409, 'profile_missing');
+    if (!exists.get(peer)) throw new SocialError(404, 'driver_not_found');
     const result = this.db.prepare(`
       INSERT INTO friendships (first_id, second_id, requester) VALUES (?, ?, ?)
       ON CONFLICT(first_id, second_id) DO NOTHING
@@ -134,10 +138,12 @@ export class SocialStore {
     return true;
   }
 
+  // Removes an accepted friendship or withdraws the user's own pending request.
   remove(user, peer) {
     return this.db.prepare(`
-      DELETE FROM friendships WHERE first_id = ? AND second_id = ? AND accepted = 1
-    `).run(...pair(user, peer)).changes > 0;
+      DELETE FROM friendships WHERE first_id = ? AND second_id = ?
+        AND (accepted = 1 OR requester = ?)
+    `).run(...pair(user, peer), user).changes > 0;
   }
 
   relationship(user, peer) {
@@ -152,13 +158,18 @@ export class SocialStore {
     }
   }
 
+  // Without a cursor only the latest HISTORY_LIMIT messages are returned, so
+  // opening a long chat stays fast. With a cursor all newer messages follow.
   messages(user, peer, after) {
     this.requireFriend(user, peer);
+    const latestOnly = after === 0;
     return this.db.prepare(`
-      SELECT id, sender, text, sent_at AS sentAt FROM messages
-      WHERE id > ? AND ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))
-      ORDER BY id
-    `).all(after, user, peer, peer, user);
+      SELECT * FROM (
+        SELECT id, sender, text, sent_at AS sentAt FROM messages
+        WHERE id > ? AND ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))
+        ORDER BY id ${latestOnly ? 'DESC' : 'ASC'} ${latestOnly ? 'LIMIT ?' : ''}
+      ) ORDER BY id
+    `).all(after, user, peer, peer, user, ...(latestOnly ? [HISTORY_LIMIT] : []));
   }
 
   sendMessage(user, peer, clientId, text) {

@@ -23,6 +23,7 @@ class _SocialClient extends http.BaseClient {
   final messages = <Map<String, Object>>[];
   bool pending = true;
   bool friends = false;
+  bool outgoing = false;
   int readThrough = 0;
 
   void signalChange() => events.add(utf8.encode('{}\n'));
@@ -39,7 +40,7 @@ class _SocialClient extends http.BaseClient {
     if (path == '/overview') {
       result = {
         'incoming': pending ? [_driver] : [],
-        'outgoing': [],
+        'outgoing': outgoing ? [_driver] : [],
         'friends': friends
             ? [
                 {
@@ -56,6 +57,9 @@ class _SocialClient extends http.BaseClient {
     } else if (path == '/friends/user_ben' && request.method == 'PATCH') {
       pending = false;
       friends = true;
+      result = {};
+    } else if (path == '/friends/user_ben' && request.method == 'DELETE') {
+      outgoing = false;
       result = {};
     } else if (path == '/chat/user_ben/read') {
       final body = jsonDecode((request as http.Request).body) as Json;
@@ -133,6 +137,29 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Benjamin Beispiel'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    social.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('sent friend request can be withdrawn', (tester) async {
+    final client = _SocialClient()
+      ..pending = false
+      ..outgoing = true;
+    final social = _controller(client);
+    await tester.pumpWidget(_app(FindFriendsPage(social: social)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gesendete Anfragen'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Anfrage an Benjamin Beispiel zurückziehen'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Zurückziehen'));
+    await tester.pumpAndSettle();
+
+    expect(client.outgoing, isFalse);
+    expect(find.text('Gesendete Anfragen'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     social.dispose();
     await tester.pump();

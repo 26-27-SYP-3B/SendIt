@@ -281,6 +281,19 @@ class _FindFriendsPageState extends State<FindFriendsPage> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(driver.name),
                       subtitle: const Text('Ausstehend'),
+                      trailing: TextButton(
+                        onPressed: _busy.contains(driver.id)
+                            ? null
+                            : () => _run(
+                                driver,
+                                () => widget.social.api.remove(driver.id),
+                              ),
+                        child: Text(
+                          'Zurückziehen',
+                          semanticsLabel:
+                              'Anfrage an ${driver.name} zurückziehen',
+                        ),
+                      ),
                     ),
                 ],
               ],
