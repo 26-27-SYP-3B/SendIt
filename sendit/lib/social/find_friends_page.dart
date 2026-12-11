@@ -269,9 +269,23 @@ class _FindFriendsPageState extends State<FindFriendsPage> {
       FriendshipStatus.incoming => _responseActions(
         overview.incoming[driver.id]!,
       ),
-      FriendshipStatus.outgoing => _RelationshipLabel(
-        'Anfrage gesendet',
-        semanticsLabel: 'Anfrage an ${driver.name} gesendet',
+      FriendshipStatus.outgoing => Wrap(
+        children: [
+          _RelationshipLabel(
+            'Anfrage gesendet',
+            semanticsLabel: 'Anfrage an ${driver.name} gesendet',
+          ),
+          FriendAction(
+            label: 'Zurückziehen',
+            semanticsLabel: 'Anfrage an ${driver.name} zurückziehen',
+            onPressed: busy
+                ? null
+                : () => _run(
+                    driver,
+                    () => api.remove(overview.outgoing[driver.id]!),
+                  ),
+          ),
+        ],
       ),
       FriendshipStatus.friends => _RelationshipLabel(
         'Befreundet',
@@ -318,6 +332,7 @@ class _RelationshipLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       liveRegion: true,
       child: Text(
         label,

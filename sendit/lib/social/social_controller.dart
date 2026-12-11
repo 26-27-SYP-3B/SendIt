@@ -5,15 +5,27 @@ import 'package:flutter/foundation.dart';
 import 'social_api.dart';
 
 class SocialController extends ChangeNotifier {
-  SocialController(this.api, this._name) {
-    _events = api.watch().listen((_) => unawaited(refresh()));
+  SocialController(this.api, this.userId, this._name) {
+    _events = api.watch().listen((connected) {
+      if (_disposed) return;
+      isLive = connected;
+      notifyListeners();
+      if (connected) {
+        _changes.add(null);
+        unawaited(refresh());
+      }
+    });
     unawaited(refresh());
   }
 
   final SocialApi api;
+  final String userId;
+  final _changes = StreamController<void>.broadcast();
+  Stream<void> get changes => _changes.stream;
+  bool isLive = true;
   final _closed = StreamController<void>.broadcast();
   Stream<void> get closed => _closed.stream;
-  late final StreamSubscription<void> _events;
+  late final StreamSubscription<bool> _events;
   String _name;
   String? _savedName;
   Future<void>? _refreshing;
@@ -63,6 +75,7 @@ class SocialController extends ChangeNotifier {
     unawaited(_closed.close());
     api.close();
     unawaited(_events.cancel());
+    unawaited(_changes.close());
     super.dispose();
   }
 }

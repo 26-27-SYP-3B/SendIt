@@ -39,6 +39,13 @@ function requiredText(value, maxLength) {
   return value.trim();
 }
 
+function cursor(value) {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new SocialError(400, 'invalid_input');
+  }
+  return value;
+}
+
 export function createSocialServer({ store, verifySession }) {
   const streams = new Map();
 
@@ -113,21 +120,41 @@ export function createSocialServer({ store, verifySession }) {
       }
 
       const match = /^\/friends\/(user_[a-zA-Z0-9]+)(?:\/([0-9a-f]{32}))?$/.exec(path);
-      if (!match) throw new SocialError(404, 'not_found');
-      const [, peer, relationshipId] = match;
+      const chatMatch = /^\/chat\/(user_[a-zA-Z0-9]+)(?:\/(read))?$/.exec(path);
+      if (!match && !chatMatch) throw new SocialError(404, 'not_found');
+      const [, peer, relationshipId] = match ?? chatMatch;
+      const area = match ? 'friends' : 'chat';
+      const action = chatMatch?.[2];
       let changed;
-      if (method === 'POST' && !relationshipId) {
+      if (area === 'friends' && method === 'POST' && !relationshipId) {
         changed = store.request(user, peer);
       }
-      if (method === 'DELETE' && relationshipId) {
+      if (area === 'friends' && method === 'DELETE' && relationshipId) {
         changed = store.remove(user, peer, relationshipId);
       }
-      if (method === 'PATCH' && relationshipId) {
+      if (area === 'friends' && method === 'PATCH' && relationshipId) {
         const { accept } = await body(request);
         if (typeof accept !== 'boolean') throw new SocialError(400, 'invalid_input');
         changed = store.respond(user, peer, relationshipId, accept);
       }
 
+      if (area === 'chat' && !action) {
+        if (method === 'GET') {
+          const after = cursor(Number(url.searchParams.get('after') ?? 0));
+          return json(response, 200, store.messages(user, peer, after));
+        }
+        if (method === 'POST') {
+          const { text, clientId } = await body(request);
+          changed = store.sendMessage(
+            user, peer, requiredText(clientId, 80), requiredText(text, 2000),
+          );
+        }
+      }
+      if (area === 'chat' && action === 'read' && method === 'POST') {
+        const { through } = await body(request);
+        if (store.markRead(user, peer, cursor(through))) notify(user);
+        return json(response, 200, {});
+      }
       if (changed === undefined) throw new SocialError(404, 'not_found');
       if (changed) notify(user, peer);
       return json(response, 200, {});

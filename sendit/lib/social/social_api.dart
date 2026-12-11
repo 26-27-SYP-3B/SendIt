@@ -15,6 +15,19 @@ class Driver {
   final String name;
 }
 
+class Conversation {
+  Conversation.fromJson(Json json)
+    : driver = Driver.fromJson(json),
+      unread = json['unread'] as int? ?? 0,
+      latest = (json['latest'] as Json?)?['text'] as String?,
+      lastSentAt = (json['latest'] as Json?)?['sentAt'] as int?;
+
+  final Driver driver;
+  final int unread;
+  final String? latest;
+  final int? lastSentAt;
+}
+
 enum FriendshipStatus { available, incoming, outgoing, friends }
 
 class Friendship {
@@ -28,7 +41,11 @@ class Friendship {
 
 class SocialOverview {
   SocialOverview.fromJson(Json json)
-    : friends = _friendships(json['friends'] as List),
+    : conversations = (json['friends'] as List)
+          .cast<Json>()
+          .map(Conversation.fromJson)
+          .toList(),
+      friends = _friendships(json['friends'] as List),
       incoming = _friendships(json['incoming'] as List),
       outgoing = _friendships(json['outgoing'] as List),
       discoverable =
@@ -38,6 +55,11 @@ class SocialOverview {
               .toList() ??
           const [];
 
+  final List<Conversation> conversations;
+  int get unread => conversations.fold(
+    0,
+    (total, conversation) => total + conversation.unread,
+  );
   final Map<String, Friendship> friends;
   final Map<String, Friendship> incoming;
   final Map<String, Friendship> outgoing;
@@ -56,12 +78,26 @@ class SocialOverview {
   }
 }
 
+class ChatMessage {
+  ChatMessage.fromJson(Json json)
+    : id = json['id'] as int,
+      sender = json['sender'] as String,
+      text = json['text'] as String,
+      sentAt = DateTime.fromMillisecondsSinceEpoch(json['sentAt'] as int);
+
+  final int id;
+  final String sender;
+  final String text;
+  final DateTime sentAt;
+}
+
 class SocialException implements Exception {
   const SocialException(this.code);
 
   final String code;
 
   String get message => switch (code) {
+    'not_friends' => 'Dieser Chat ist nur für Freunde verfügbar.',
     'incoming_request' =>
       'Diese Person hat dir bereits eine Anfrage geschickt.',
     'request_unavailable' => 'Diese Anfrage ist nicht mehr verfügbar.',
@@ -166,7 +202,25 @@ class SocialApi {
     await _json('DELETE', 'friends/${friendship.driver.id}/${friendship.id}');
   }
 
-  Stream<void> watch() async* {
+  Future<List<ChatMessage>> messages(String peer, {required int after}) async =>
+      (await _json('GET', 'chat/$peer', query: {'after': '$after'}) as List)
+          .cast<Json>()
+          .map(ChatMessage.fromJson)
+          .toList();
+
+  Future<void> send(String peer, String text, String clientId) async {
+    await _json(
+      'POST',
+      'chat/$peer',
+      body: {'text': text, 'clientId': clientId},
+    );
+  }
+
+  Future<void> markRead(String peer, int through) async {
+    await _json('POST', 'chat/$peer/read', body: {'through': through});
+  }
+
+  Stream<bool> watch() async* {
     while (!_closed) {
       final abort = Completer<void>();
       try {
@@ -185,10 +239,10 @@ class SocialApi {
                 .transform(utf8.decoder)
                 .transform(const LineSplitter())
                 .timeout(const Duration(seconds: 22))) {
-          if (line.isNotEmpty) yield null;
+          if (line.isNotEmpty) yield true;
         }
       } catch (_) {
-        // A new connection refreshes the overview even if an event was missed.
+        if (!_closed) yield false;
       } finally {
         abort.complete();
       }

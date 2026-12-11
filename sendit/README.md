@@ -141,6 +141,16 @@ Bei einem Update App und Dienst gemeinsam aktualisieren. Der Dienst
 übernimmt bestehende Freundschaften und offene Anfragen beim Start.
 Die Servertests laufen mit `npm test` in `sendit/server`.
 
+## In-App-Chat
+
+Für den Test auf zwei iPhones oder Simulatoren zwei Clerk-Konten anmelden.
+Im Profil nach dem zweiten Fahrer suchen, eine Anfrage senden, ablehnen
+und erneut senden. Nach dem Annehmen muss die Freundschaft auf beiden
+Geräten im Profil erscheinen. Einen Chat öffnen, eine Nachricht senden und
+auf dem zweiten Gerät die Ungelesen-Markierung prüfen. Beim Öffnen des Chats
+muss die Markierung verschwinden. Anschließend eine Nachricht im offenen Chat
+empfangen und die Freundschaft entfernen.
+
 ## Prüfen
 
 ```bash

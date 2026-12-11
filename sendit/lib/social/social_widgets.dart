@@ -7,6 +7,9 @@ import 'social_controller.dart';
 Color socialSecondaryLabel(BuildContext context) =>
     CupertinoColors.label.resolveFrom(context).withAlpha(180);
 
+bool usesCupertino(BuildContext context) =>
+    Theme.of(context).platform == TargetPlatform.iOS;
+
 Future<void> openSocialPage(
   BuildContext context,
   SocialController social,
@@ -24,6 +27,35 @@ Future<void> openSocialPage(
     await navigator.push(route);
   } finally {
     await subscription.cancel();
+  }
+}
+
+PreferredSizeWidget socialAppBar(BuildContext context, String title) {
+  final label = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+  return usesCupertino(context)
+      ? CupertinoNavigationBar(transitionBetweenRoutes: false, middle: label)
+      : AppBar(title: label);
+}
+
+String unreadLabel(int count) =>
+    count == 1 ? '1 ungelesene Nachricht' : '$count ungelesene Nachrichten';
+
+class UnreadBadge extends StatelessWidget {
+  const UnreadBadge({super.key, required this.count, this.child});
+
+  final int count;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count == 0) return child ?? const SizedBox.shrink();
+    return Semantics(
+      label: unreadLabel(count),
+      child: Badge(
+        label: ExcludeSemantics(child: Text(count > 99 ? '99+' : '$count')),
+        child: child,
+      ),
+    );
   }
 }
 
@@ -128,18 +160,24 @@ class FriendAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return CupertinoButton(
-      minimumSize: const Size(44, 44),
-      padding: EdgeInsets.symmetric(horizontal: primary ? 10 : 6, vertical: 8),
-      borderRadius: BorderRadius.circular(12),
-      color: primary ? colors.primary : null,
-      foregroundColor: primary ? colors.onPrimary : colors.primary,
-      onPressed: onPressed,
-      child: Text(
-        label,
-        semanticsLabel: semanticsLabel,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    return Semantics(
+      container: true,
+      child: CupertinoButton(
+        minimumSize: const Size(44, 44),
+        padding: EdgeInsets.symmetric(
+          horizontal: primary ? 10 : 6,
+          vertical: 8,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        color: primary ? colors.primary : null,
+        foregroundColor: primary ? colors.onPrimary : colors.primary,
+        onPressed: onPressed,
+        child: Text(
+          label,
+          semanticsLabel: semanticsLabel,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
       ),
     );
   }

@@ -35,34 +35,27 @@ class AuthGate extends StatelessWidget {
 
               if (auth.user case final user? when auth.isSignedIn) {
                 final profile = DriverProfile.fromUser(user);
-                final id = user.id;
-                final displayName = [
+                final name = [
                   profile.name.trim(),
                   user.name.trim(),
                   user.username?.trim() ?? '',
-                  'Fahrer ${id.length > 6 ? id.substring(id.length - 6) : id}',
-                ].firstWhere((name) => name.isNotEmpty);
-
+                  'Fahrer ${user.id.substring(user.id.length - 6)}',
+                ].firstWhere((value) => value.isNotEmpty);
                 return HomeShell(
-                  key: ValueKey(id),
-                  start: _SignedInView(
-                    profile: profile,
-                    driverName: String.fromCharCodes(
-                      displayName.runes.take(120),
-                    ),
-                    accountLabel: user.email ?? user.name,
-                    onSave: (profile) => saveDriverProfile(auth, profile),
-                    sessionToken: () async {
-                      if (auth.user?.id != id) {
-                        throw const SocialException('unauthenticated');
-                      }
-                      final token = await auth.sessionToken();
-                      if (auth.user?.id != id) {
-                        throw const SocialException('unauthenticated');
-                      }
-                      return token.jwt;
-                    },
-                  ),
+                  key: ValueKey(user.id),
+                  userId: user.id,
+                  driverName: String.fromCharCodes(name.runes.take(120)),
+                  sessionToken: () async {
+                    if (auth.user?.id != user.id) {
+                      throw const SocialException('unauthenticated');
+                    }
+                    final token = await auth.sessionToken();
+                    if (auth.user?.id != user.id) {
+                      throw const SocialException('unauthenticated');
+                    }
+                    return token.jwt;
+                  },
+                  start: (social) => _SignedInView(social: social),
                 );
               }
 
@@ -83,60 +76,16 @@ class AuthGate extends StatelessWidget {
   }
 }
 
-class _SignedInView extends StatefulWidget {
-  const _SignedInView({
-    required this.profile,
-    required this.driverName,
-    required this.accountLabel,
-    required this.onSave,
-    required this.sessionToken,
-  });
+class _SignedInView extends StatelessWidget {
+  const _SignedInView({required this.social});
 
-  final DriverProfile profile;
-  final String driverName;
-  final String accountLabel;
-  final Future<bool> Function(DriverProfile) onSave;
-  final Future<String> Function() sessionToken;
-
-  @override
-  State<_SignedInView> createState() => _SignedInViewState();
-}
-
-class _SignedInViewState extends State<_SignedInView> {
-  SocialController? _social;
-
-  @override
-  void initState() {
-    super.initState();
-    const configuredUrl = String.fromEnvironment('SENDIT_API_URL');
-    final url = Uri.tryParse(configuredUrl.trim());
-    if (url != null &&
-        url.scheme == 'https' &&
-        url.host.isNotEmpty &&
-        url.userInfo.isEmpty &&
-        !url.hasQuery &&
-        !url.hasFragment) {
-      _social = SocialController(
-        SocialApi(url, () => widget.sessionToken()),
-        widget.driverName,
-      );
-    }
-  }
-
-  @override
-  void didUpdateWidget(_SignedInView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _social?.updateName(widget.driverName);
-  }
-
-  @override
-  void dispose() {
-    _social?.dispose();
-    super.dispose();
-  }
+  final SocialController? social;
 
   @override
   Widget build(BuildContext context) {
+    final auth = ClerkAuth.of(context);
+    final user = auth.user!;
+
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -151,19 +100,18 @@ class _SignedInViewState extends State<_SignedInView> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            Text(widget.accountLabel, textAlign: TextAlign.center),
+            Text(user.email ?? user.name, textAlign: TextAlign.center),
             const SizedBox(height: 24),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: ProfileCard(
-                profile: widget.profile,
-                onSave: widget.onSave,
-                friends: switch (_social) {
-                  final social? => FriendsInProfile(social: social),
-                  null => const SocialStatus(
-                    'Die Freundesliste ist noch nicht eingerichtet.',
-                  ),
-                },
+                profile: DriverProfile.fromUser(user),
+                onSave: (profile) => saveDriverProfile(auth, profile),
+                friends: social == null
+                    ? const SocialStatus(
+                        'Die Freundesliste ist noch nicht eingerichtet.',
+                      )
+                    : FriendsInProfile(social: social!),
               ),
             ),
             const SizedBox(height: 24),

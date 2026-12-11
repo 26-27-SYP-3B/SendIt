@@ -129,6 +129,7 @@ void main() {
         () async => 'jwt',
         client: client,
       ),
+      'user_anna',
       'Anna',
     );
 
@@ -221,6 +222,7 @@ void main() {
         () async => 'jwt',
         client: client,
       ),
+      'user_anna',
       'Anna',
     );
     await tester.pumpWidget(

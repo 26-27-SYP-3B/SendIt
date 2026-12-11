@@ -7,7 +7,7 @@ import test from 'node:test';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createSessionVerifier } from './auth.js';
 import { createSocialServer } from './server.js';
-import { SocialStore } from './store.js';
+import { HISTORY_LIMIT, SocialStore } from './store.js';
 
 test('friendship lifecycle across authenticated accounts', async (t) => {
   const issuer = 'https://sendit.clerk.example';
@@ -107,13 +107,20 @@ test('friendship lifecycle across authenticated accounts', async (t) => {
   await api(ben, '/friends/user_anna', 'POST', undefined, 409);
   await api(anna, senderRequest, 'PATCH', { accept: true }, 409);
   await api(outsider, earlierRequest, 'PATCH', { accept: true }, 409);
-  await api(anna, senderRequest, 'DELETE');
+  await api(ben, earlierRequest, 'DELETE');
   assert.equal((await api(ben, '/overview')).incoming.length, 1);
   await api(ben, earlierRequest, 'PATCH', { accept: false });
   await nextEvent();
   assert.deepEqual((await api(ben, '/overview')).incoming, []);
   assert.deepEqual((await api(anna, '/overview')).outgoing, []);
   assert.equal((await api(anna, '/overview')).discoverable[0].id, 'user_ben');
+
+  await api(anna, '/friends/user_ben', 'POST');
+  await nextEvent();
+  const [outgoing] = (await api(anna, '/overview')).outgoing;
+  await api(anna, `/friends/user_ben/${outgoing.relationshipId}`, 'DELETE');
+  await nextEvent();
+  assert.deepEqual((await api(ben, '/overview')).incoming, []);
 
   await api(anna, '/friends/user_ben', 'POST');
   await nextEvent();
@@ -133,6 +140,28 @@ test('friendship lifecycle across authenticated accounts', async (t) => {
   assert.deepEqual(await api(anna, '/drivers?q=ben'), [{ id: 'user_ben', name: 'Ben' }]);
   assert.deepEqual((await api(outsider, '/overview')).friends, []);
 
+  const message = { text: 'Hallo 🏍️', clientId: 'unique-draft' };
+  await api(anna, '/chat/user_ben', 'POST', message);
+  await nextEvent();
+  await api(anna, '/chat/user_ben', 'POST', message);
+  assert.equal((await api(ben, '/overview')).friends[0].unread, 1);
+  assert.equal((await api(anna, '/overview')).friends[0].unread, 0);
+  const history = await api(ben, '/chat/user_anna');
+  assert.equal(history.length, 1);
+  assert.equal(history[0].text, message.text);
+  assert.equal((await api(ben, '/overview')).friends[0].unread, 1);
+
+  await api(anna, '/chat/user_ben', 'POST', { text: 'Noch eine', clientId: 'second-draft' });
+  await nextEvent();
+  await api(ben, '/chat/user_anna/read', 'POST', { through: history[0].id });
+  await nextEvent();
+  assert.equal((await api(ben, '/overview')).friends[0].unread, 1);
+  const updates = await api(ben, `/chat/user_anna?after=${history[0].id}`);
+  assert.equal(updates.length, 1);
+  await api(ben, '/chat/user_anna/read', 'POST', { through: updates[0].id });
+  await nextEvent();
+  assert.equal((await api(ben, '/overview')).friends[0].unread, 0);
+
   const reopened = new SocialStore(filename);
   try {
     assert.equal(reopened.overview('user_ben').friends[0].id, 'user_anna');
@@ -146,6 +175,7 @@ test('friendship lifecycle across authenticated accounts', async (t) => {
   await nextEvent();
   assert.deepEqual((await api(anna, '/overview')).friends, []);
   assert.deepEqual((await api(ben, '/overview')).friends, []);
+  await api(ben, '/chat/user_anna', 'GET', undefined, 403);
 });
 
 test('preserves pending and accepted friendships when adding relationship IDs', (t) => {
@@ -178,5 +208,41 @@ test('preserves pending and accepted friendships when adding relationship IDs', 
     assert.equal(migrated.respond('user_chris', 'user_ben', pending.relationshipId, true), true);
   } finally {
     migrated.close();
+  }
+});
+
+test('drivers need a profile before sending requests', () => {
+  const store = new SocialStore(':memory:');
+  try {
+    store.saveDriver('user_anna', 'Anna');
+    assert.throws(() => store.request('user_ghost', 'user_anna'), { code: 'driver_not_registered' });
+    assert.throws(() => store.request('user_anna', 'user_ghost'), { code: 'driver_not_found' });
+    assert.throws(() => store.db.prepare(`
+      INSERT INTO friendships (first_id, second_id, requester, relationship_id) VALUES ('user_anna', 'user_x', 'user_anna', 'test')
+    `).run(), /FOREIGN KEY/);
+  } finally {
+    store.close();
+  }
+});
+
+test('opening a chat returns only the latest messages', () => {
+  const store = new SocialStore(':memory:');
+  try {
+    store.saveDriver('user_anna', 'Anna');
+    store.saveDriver('user_ben', 'Ben');
+    store.request('user_anna', 'user_ben');
+    store.respond('user_ben', 'user_anna', store.overview('user_ben').incoming[0].relationshipId, true);
+    const total = HISTORY_LIMIT + 5;
+    for (let i = 0; i < total; i++) {
+      store.sendMessage('user_anna', 'user_ben', `draft-${i}`, `Nachricht ${i}`);
+    }
+    const latest = store.messages('user_ben', 'user_anna', 0);
+    assert.equal(latest.length, HISTORY_LIMIT);
+    assert.equal(latest.at(-1).text, `Nachricht ${total - 1}`);
+    assert.equal(latest[0].text, 'Nachricht 5');
+    assert.ok(latest.every((message, i) => i === 0 || message.id > latest[i - 1].id));
+    assert.equal(store.messages('user_ben', 'user_anna', latest[0].id - 3).length, HISTORY_LIMIT + 2);
+  } finally {
+    store.close();
   }
 });
