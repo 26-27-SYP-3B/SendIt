@@ -18,7 +18,7 @@ class Driver {
 class Conversation {
   Conversation.fromJson(Json json)
     : driver = Driver.fromJson(json),
-      unread = json['unread'] as int,
+      unread = json['unread'] as int? ?? 0,
       latest = (json['latest'] as Json?)?['text'] as String?,
       lastSentAt = (json['latest'] as Json?)?['sentAt'] as int?;
 
@@ -28,32 +28,53 @@ class Conversation {
   final int? lastSentAt;
 }
 
+enum FriendshipStatus { available, incoming, outgoing, friends }
+
+class Friendship {
+  Friendship.fromJson(Json json)
+    : driver = Driver.fromJson(json),
+      id = json['relationshipId'] as String;
+
+  final Driver driver;
+  final String id;
+}
+
 class SocialOverview {
   SocialOverview.fromJson(Json json)
-    : friends = (json['friends'] as List)
+    : conversations = (json['friends'] as List)
           .cast<Json>()
           .map(Conversation.fromJson)
           .toList(),
-      incoming = (json['incoming'] as List)
-          .cast<Json>()
-          .map(Driver.fromJson)
-          .toList(),
-      outgoing = (json['outgoing'] as List)
-          .cast<Json>()
-          .map(Driver.fromJson)
-          .toList();
+      friends = _friendships(json['friends'] as List),
+      incoming = _friendships(json['incoming'] as List),
+      outgoing = _friendships(json['outgoing'] as List),
+      discoverable =
+          (json['discoverable'] as List?)
+              ?.cast<Json>()
+              .map(Driver.fromJson)
+              .toList() ??
+          const [];
 
-  final List<Conversation> friends;
-  final List<Driver> incoming;
-  final List<Driver> outgoing;
+  final List<Conversation> conversations;
+  int get unread => conversations.fold(
+    0,
+    (total, conversation) => total + conversation.unread,
+  );
+  final Map<String, Friendship> friends;
+  final Map<String, Friendship> incoming;
+  final Map<String, Friendship> outgoing;
+  final List<Driver> discoverable;
 
-  int get unread => friends.fold(0, (total, friend) => total + friend.unread);
+  static Map<String, Friendship> _friendships(List entries) => {
+    for (final friendship in entries.cast<Json>().map(Friendship.fromJson))
+      friendship.driver.id: friendship,
+  };
 
-  String relationship(String peer) {
-    if (friends.any((friend) => friend.driver.id == peer)) return 'friends';
-    if (incoming.any((driver) => driver.id == peer)) return 'incoming';
-    if (outgoing.any((driver) => driver.id == peer)) return 'outgoing';
-    return 'available';
+  FriendshipStatus relationship(String peer) {
+    if (friends.containsKey(peer)) return FriendshipStatus.friends;
+    if (incoming.containsKey(peer)) return FriendshipStatus.incoming;
+    if (outgoing.containsKey(peer)) return FriendshipStatus.outgoing;
+    return FriendshipStatus.available;
   }
 }
 
@@ -80,8 +101,9 @@ class SocialException implements Exception {
     'incoming_request' =>
       'Diese Person hat dir bereits eine Anfrage geschickt.',
     'request_unavailable' => 'Diese Anfrage ist nicht mehr verfügbar.',
+    'friendship_unavailable' => 'Diese Freundschaft hat sich geändert.',
     'driver_not_found' => 'Dieses Fahrerprofil ist nicht mehr verfügbar.',
-    'profile_missing' => 'Dein Fahrerprofil wird noch eingerichtet. Bitte versuche es gleich erneut.',
+    'driver_not_registered' => 'Dein Fahrerprofil wird noch eingerichtet.',
     'unauthenticated' => 'Deine Sitzung konnte nicht bestätigt werden.',
     _ => 'Der Dienst ist gerade nicht erreichbar.',
   };
@@ -98,20 +120,23 @@ class SocialApi {
   final Uri _baseUrl;
   final Future<String> Function() _token;
   final http.Client _client;
+  static const _requestTimeout = Duration(seconds: 10);
   bool _closed = false;
 
   Future<http.Request> _request(
     String method,
     String path, {
+    required Future<void> abortTrigger,
     Map<String, String>? query,
     Json? body,
   }) async {
-    final token = await _token().timeout(const Duration(seconds: 10));
+    final token = await _token().timeout(_requestTimeout);
     final prefix = _baseUrl.path.replaceFirst(RegExp(r'/+$'), '');
     final uri = _baseUrl.replace(path: '$prefix/$path', queryParameters: query);
-    final request = http.Request(method, uri)
-      ..followRedirects = false
-      ..headers['Authorization'] = 'Bearer $token';
+    final request =
+        http.AbortableRequest(method, uri, abortTrigger: abortTrigger)
+          ..followRedirects = false
+          ..headers['Authorization'] = 'Bearer $token';
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);
@@ -125,16 +150,27 @@ class SocialApi {
     Map<String, String>? query,
     Json? body,
   }) async {
-    final request = await _request(method, path, query: query, body: body);
-    final response = await _client
-        .send(request)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 10));
-    final value = jsonDecode(utf8.decode(response.bodyBytes));
-    if (response.statusCode != 200) {
-      throw SocialException((value as Json)['error'] as String);
+    final abort = Completer<void>();
+    try {
+      final request = await _request(
+        method,
+        path,
+        abortTrigger: abort.future,
+        query: query,
+        body: body,
+      );
+      final response = await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_requestTimeout);
+      final value = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200) {
+        throw SocialException((value as Json)['error'] as String);
+      }
+      return value;
+    } finally {
+      abort.complete();
     }
-    return value;
   }
 
   Future<void> saveDriver(String name) async {
@@ -144,8 +180,8 @@ class SocialApi {
   Future<SocialOverview> overview() async =>
       SocialOverview.fromJson(await _json('GET', 'overview') as Json);
 
-  Future<List<Driver>> search(String query) async =>
-      (await _json('GET', 'drivers', query: {'q': query}) as List)
+  Future<List<Driver>> findDrivers(String name) async =>
+      (await _json('GET', 'drivers', query: {'q': name}) as List)
           .cast<Json>()
           .map(Driver.fromJson)
           .toList();
@@ -154,12 +190,16 @@ class SocialApi {
     await _json('POST', 'friends/$peer');
   }
 
-  Future<void> respond(String peer, {required bool accept}) async {
-    await _json('PATCH', 'friends/$peer', body: {'accept': accept});
+  Future<void> respond(Friendship friendship, {required bool accept}) async {
+    await _json(
+      'PATCH',
+      'friends/${friendship.driver.id}/${friendship.id}',
+      body: {'accept': accept},
+    );
   }
 
-  Future<void> remove(String peer) async {
-    await _json('DELETE', 'friends/$peer');
+  Future<void> remove(Friendship friendship) async {
+    await _json('DELETE', 'friends/${friendship.driver.id}/${friendship.id}');
   }
 
   Future<List<ChatMessage>> messages(String peer, {required int after}) async =>
@@ -182,13 +222,16 @@ class SocialApi {
 
   Stream<bool> watch() async* {
     while (!_closed) {
+      final abort = Completer<void>();
       try {
-        final request = await _request('GET', 'events');
-        final response = await _client
-            .send(request)
-            .timeout(const Duration(seconds: 10));
+        final request = await _request(
+          'GET',
+          'events',
+          abortTrigger: abort.future,
+        );
+        final response = await _client.send(request).timeout(_requestTimeout);
         if (response.statusCode != 200) {
-          await response.stream.drain<void>();
+          await response.stream.drain<void>().timeout(_requestTimeout);
           throw const SocialException('unavailable');
         }
         await for (final line
@@ -200,8 +243,10 @@ class SocialApi {
         }
       } catch (_) {
         if (!_closed) yield false;
-        await Future<void>.delayed(const Duration(seconds: 2));
+      } finally {
+        abort.complete();
       }
+      if (!_closed) await Future<void>.delayed(const Duration(seconds: 2));
     }
   }
 

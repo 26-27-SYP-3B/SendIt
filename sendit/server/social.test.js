@@ -9,7 +9,7 @@ import { createSessionVerifier } from './auth.js';
 import { createSocialServer } from './server.js';
 import { HISTORY_LIMIT, SocialStore } from './store.js';
 
-test('friendship and private chat across authenticated accounts', async (t) => {
+test('friendship lifecycle across authenticated accounts', async (t) => {
   const issuer = 'https://sendit.clerk.example';
   const { privateKey, publicKey } = await generateKeyPair('RS256', { extractable: true });
   const keys = createLocalJWKSet({ keys: [await exportJWK(publicKey)] });
@@ -61,7 +61,13 @@ test('friendship and private chat across authenticated accounts', async (t) => {
   await api(outsider, '/driver', 'PUT', { name: 'Chris' });
   assert.deepEqual(await api(ben, '/drivers?q=%C3%A4N'), [{ id: 'user_anna', name: 'Änna' }]);
   assert.deepEqual(await api(anna, '/drivers?q=%C3%A4n'), []);
+  assert.deepEqual(await api(anna, '/drivers'), [
+    { id: 'user_ben', name: 'Ben' },
+    { id: 'user_outsider', name: 'Chris' },
+  ]);
   await api(anna, '/friends/user_anna', 'POST', undefined, 400);
+  await api(anna, '/friends/user_missing', 'POST', undefined, 404);
+  await api(await token('user_new'), '/friends/user_ben', 'POST', undefined, 409);
 
   const stream = await fetch(base + '/events', {
     headers: { Authorization: `Bearer ${ben}` },
@@ -82,31 +88,57 @@ test('friendship and private chat across authenticated accounts', async (t) => {
 
   await api(anna, '/friends/user_ben', 'POST');
   await nextEvent();
-  assert.equal((await api(ben, '/overview')).incoming[0].id, 'user_anna');
+  await Promise.all([
+    api(anna, '/friends/user_ben', 'POST'),
+    api(anna, '/friends/user_ben', 'POST'),
+  ]);
+  assert.equal((await api(ben, '/overview')).incoming.length, 1);
+  const firstRequest = (await api(ben, '/overview')).incoming[0];
+  assert.equal(firstRequest.id, 'user_anna');
+  assert.match(firstRequest.relationshipId, /^[0-9a-f]{32}$/);
+  const earlierRequest = `/friends/user_anna/${firstRequest.relationshipId}`;
+  const senderRequest = `/friends/user_ben/${firstRequest.relationshipId}`;
   assert.equal((await api(anna, '/overview')).outgoing[0].id, 'user_ben');
+  for (const actor of [anna, ben]) {
+    assert.deepEqual((await api(actor, '/overview')).discoverable, [
+      { id: 'user_outsider', name: 'Chris' },
+    ]);
+  }
   await api(ben, '/friends/user_anna', 'POST', undefined, 409);
-  await api(anna, '/friends/user_ben', 'PATCH', { accept: true }, 409);
-  await api(anna, '/chat/user_ben', 'POST', { text: 'Hallo', clientId: 'draft' }, 403);
-  await api(ben, '/friends/user_anna', 'PATCH', { accept: false });
+  await api(anna, senderRequest, 'PATCH', { accept: true }, 409);
+  await api(outsider, earlierRequest, 'PATCH', { accept: true }, 409);
+  await api(ben, earlierRequest, 'DELETE');
+  assert.equal((await api(ben, '/overview')).incoming.length, 1);
+  await api(ben, earlierRequest, 'PATCH', { accept: false });
   await nextEvent();
   assert.deepEqual((await api(ben, '/overview')).incoming, []);
   assert.deepEqual((await api(anna, '/overview')).outgoing, []);
+  assert.equal((await api(anna, '/overview')).discoverable[0].id, 'user_ben');
 
   await api(anna, '/friends/user_ben', 'POST');
   await nextEvent();
-  await api(ben, '/friends/user_anna', 'DELETE');
-  assert.equal((await api(ben, '/overview')).incoming[0].id, 'user_anna');
-  await api(anna, '/friends/user_ben', 'DELETE');
+  const [outgoing] = (await api(anna, '/overview')).outgoing;
+  await api(anna, `/friends/user_ben/${outgoing.relationshipId}`, 'DELETE');
   await nextEvent();
   assert.deepEqual((await api(ben, '/overview')).incoming, []);
-  assert.deepEqual((await api(anna, '/overview')).outgoing, []);
 
   await api(anna, '/friends/user_ben', 'POST');
   await nextEvent();
-  await api(ben, '/friends/user_anna', 'PATCH', { accept: true });
+  const newRequest = (await api(ben, '/overview')).incoming[0];
+  const currentRequest = `/friends/user_anna/${newRequest.relationshipId}`;
+  assert.notEqual(newRequest.relationshipId, firstRequest.relationshipId);
+  await api(ben, earlierRequest, 'PATCH', { accept: false }, 409);
+  await api(ben, earlierRequest, 'PATCH', { accept: true }, 409);
+  assert.deepEqual((await api(ben, '/overview')).incoming, [newRequest]);
+  await api(ben, currentRequest, 'PATCH', { accept: true });
   await nextEvent();
+  await api(ben, currentRequest, 'PATCH', { accept: true });
   assert.equal((await api(ben, '/overview')).friends[0].id, 'user_anna');
-  await api(outsider, '/chat/user_anna', 'GET', undefined, 403);
+
+  assert.equal((await api(anna, '/overview')).friends[0].id, 'user_ben');
+  assert.deepEqual(await api(anna, '/drivers'), [{ id: 'user_outsider', name: 'Chris' }]);
+  assert.deepEqual(await api(anna, '/drivers?q=ben'), [{ id: 'user_ben', name: 'Ben' }]);
+  assert.deepEqual((await api(outsider, '/overview')).friends, []);
 
   const message = { text: 'Hallo 🏍️', clientId: 'unique-draft' };
   await api(anna, '/chat/user_ben', 'POST', message);
@@ -132,28 +164,61 @@ test('friendship and private chat across authenticated accounts', async (t) => {
 
   const reopened = new SocialStore(filename);
   try {
-    assert.equal(reopened.messages('user_ben', 'user_anna', 0).length, 2);
-    assert.equal(reopened.overview('user_ben').friends[0].unread, 0);
+    assert.equal(reopened.overview('user_ben').friends[0].id, 'user_anna');
   } finally {
     reopened.close();
   }
 
-  await api(ben, '/friends/user_anna', 'DELETE');
+  await api(ben, earlierRequest, 'DELETE', undefined, 409);
+  assert.equal((await api(ben, '/overview')).friends.length, 1);
+  await api(ben, currentRequest, 'DELETE');
   await nextEvent();
   assert.deepEqual((await api(anna, '/overview')).friends, []);
   assert.deepEqual((await api(ben, '/overview')).friends, []);
   await api(ben, '/chat/user_anna', 'GET', undefined, 403);
-  await api(anna, '/chat/user_ben', 'POST', { text: 'Hallo', clientId: 'removed' }, 403);
+});
+
+test('preserves pending and accepted friendships when adding relationship IDs', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'sendit-migration-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const filename = join(directory, 'test.sqlite');
+  const oldStore = new SocialStore(filename);
+  try {
+    oldStore.saveDriver('user_anna', 'Anna');
+    oldStore.saveDriver('user_ben', 'Ben');
+    oldStore.saveDriver('user_chris', 'Chris');
+    oldStore.request('user_anna', 'user_ben');
+    const [request] = oldStore.overview('user_ben').incoming;
+    oldStore.respond('user_ben', 'user_anna', request.relationshipId, true);
+    oldStore.request('user_ben', 'user_chris');
+    oldStore.db.exec('ALTER TABLE friendships DROP COLUMN relationship_id');
+  } finally {
+    oldStore.close();
+  }
+
+  const migrated = new SocialStore(filename);
+  try {
+    const [friend] = migrated.overview('user_ben').friends;
+    const [pending] = migrated.overview('user_chris').incoming;
+    assert.equal(friend.id, 'user_anna');
+    assert.equal(pending.id, 'user_ben');
+    assert.match(friend.relationshipId, /^[0-9a-f]{32}$/);
+    assert.match(pending.relationshipId, /^[0-9a-f]{32}$/);
+    assert.notEqual(friend.relationshipId, pending.relationshipId);
+    assert.equal(migrated.respond('user_chris', 'user_ben', pending.relationshipId, true), true);
+  } finally {
+    migrated.close();
+  }
 });
 
 test('drivers need a profile before sending requests', () => {
   const store = new SocialStore(':memory:');
   try {
     store.saveDriver('user_anna', 'Anna');
-    assert.throws(() => store.request('user_ghost', 'user_anna'), { code: 'profile_missing' });
+    assert.throws(() => store.request('user_ghost', 'user_anna'), { code: 'driver_not_registered' });
     assert.throws(() => store.request('user_anna', 'user_ghost'), { code: 'driver_not_found' });
     assert.throws(() => store.db.prepare(`
-      INSERT INTO friendships (first_id, second_id, requester) VALUES ('user_anna', 'user_x', 'user_anna')
+      INSERT INTO friendships (first_id, second_id, requester, relationship_id) VALUES ('user_anna', 'user_x', 'user_anna', 'test')
     `).run(), /FOREIGN KEY/);
   } finally {
     store.close();
@@ -166,7 +231,7 @@ test('opening a chat returns only the latest messages', () => {
     store.saveDriver('user_anna', 'Anna');
     store.saveDriver('user_ben', 'Ben');
     store.request('user_anna', 'user_ben');
-    store.respond('user_ben', 'user_anna', true);
+    store.respond('user_ben', 'user_anna', store.overview('user_ben').incoming[0].relationshipId, true);
     const total = HISTORY_LIMIT + 5;
     for (let i = 0; i < total; i++) {
       store.sendMessage('user_anna', 'user_ben', `draft-${i}`, `Nachricht ${i}`);

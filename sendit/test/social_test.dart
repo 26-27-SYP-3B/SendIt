@@ -7,10 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:sendit/social/chat.dart';
 import 'package:sendit/social/friends.dart';
+import 'package:sendit/social/find_friends_page.dart';
 import 'package:sendit/social/social_api.dart';
 import 'package:sendit/social/social_controller.dart';
 
-const _driver = {'id': 'user_ben', 'name': 'Benjamin Beispiel'};
+const _driver = {
+  'id': 'user_ben',
+  'name': 'Benjamin Beispiel',
+  'relationshipId': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+};
 const _firstMessage = {
   'id': 1,
   'sender': 'user_ben',
@@ -54,11 +59,13 @@ class _SocialClient extends http.BaseClient {
               ]
             : [],
       };
-    } else if (path == '/friends/user_ben' && request.method == 'PATCH') {
+    } else if (path == '/friends/user_ben/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' &&
+        request.method == 'PATCH') {
       pending = false;
       friends = true;
       result = {};
-    } else if (path == '/friends/user_ben' && request.method == 'DELETE') {
+    } else if (path == '/friends/user_ben/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' &&
+        request.method == 'DELETE') {
       outgoing = false;
       result = {};
     } else if (path == '/chat/user_ben/read') {
@@ -131,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(client.friends, isTrue);
-    expect(find.text('Keine eingegangenen Anfragen.'), findsOneWidget);
+    expect(find.text('Eingegangene Anfragen'), findsNothing);
     await tester.pumpWidget(
       _app(Scaffold(body: FriendsInProfile(social: social)), textScale: 2),
     );

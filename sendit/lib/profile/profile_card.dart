@@ -29,12 +29,17 @@ class ProfileCard extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Card(
+      semanticContainer: false,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Mein Profil', style: theme.textTheme.titleMedium),
+            Semantics(
+              container: true,
+              header: true,
+              child: Text('Mein Profil', style: theme.textTheme.titleMedium),
+            ),
             const SizedBox(height: 16),
             _ProfileField(label: 'Name', value: profile.name),
             _ProfileField(label: 'Wohnort', value: profile.location),
@@ -48,7 +53,7 @@ class ProfileCard extends StatelessWidget {
                 label: const Text('Profil bearbeiten'),
               ),
             ),
-            if (friends case final Widget section) section,
+            ?friends,
           ],
         ),
       ),

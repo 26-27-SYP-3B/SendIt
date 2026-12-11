@@ -56,6 +56,6 @@ app.*.map.json
 # Local Flutter SDK clone
 /flutter/
 
-# Social service dependencies and local database
+# Local friendship service dependencies and database
 /server/node_modules/
 /server/*.sqlite*

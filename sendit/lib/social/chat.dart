@@ -35,7 +35,7 @@ class ChatList extends StatelessWidget {
         );
       }
 
-      final friends = [...overview.friends]
+      final friends = [...overview.conversations]
         ..sort((a, b) {
           final recent = (b.lastSentAt ?? 0).compareTo(a.lastSentAt ?? 0);
           return recent != 0 ? recent : a.driver.name.compareTo(b.driver.name);
