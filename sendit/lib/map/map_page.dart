@@ -1,9 +1,16 @@
 import 'dart:async';
 
+import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../rides/controllers/ride_recording_controller.dart';
+import '../rides/services/ride_location_source.dart';
+import '../rides/services/ride_storage.dart';
+import '../rides/services/ride_draft_storage.dart';
+import '../rides/widgets/ride_history_page.dart';
+import '../rides/widgets/ride_recording_panel.dart';
 import 'map_points_controller.dart';
 import 'models/map_point.dart';
 import 'services/connectivity_service.dart';
@@ -19,14 +26,18 @@ class MapPage extends StatefulWidget {
     this.locationService = const LocationService(),
     this.connectivityService,
     this.routingService,
+    this.rideRecording,
     this.tileProvider,
+    this.draftStorage,
   });
 
   final String userId;
   final LocationService locationService;
   final ConnectivityService? connectivityService;
   final RoutingService? routingService;
+  final RideRecordingController? rideRecording;
   final TileProvider? tileProvider;
+  final RideDraftStorage? draftStorage;
 
   @override
   State<MapPage> createState() => _MapPageState();
@@ -41,6 +52,8 @@ class _MapPageState extends State<MapPage> {
   late final MapPointsController _points;
   late final ConnectivityService _connectivity;
   late final RoutingService _routing;
+  late final RideRecordingController _rideRecording;
+  late final RideStorage _rideStorage;
   StreamSubscription<bool>? _connectivitySub;
 
   bool _online = true;
@@ -58,6 +71,17 @@ class _MapPageState extends State<MapPage> {
       ..load();
     _connectivity = widget.connectivityService ?? ConnectivityService();
     _routing = widget.routingService ?? RoutingService();
+    _rideStorage = RideStorage(userId: widget.userId);
+    _rideRecording =
+        widget.rideRecording ??
+        RideRecordingController(
+          locationSource: const GeolocatorRideLocationSource(),
+          storage: _rideStorage,
+          draftStorage:
+              widget.draftStorage ??
+              FileRideDraftStorage(userId: widget.userId),
+        );
+    if (widget.rideRecording == null) unawaited(_rideRecording.initialize());
 
     _connectivity.isOnline().then(_setOnline);
     _connectivitySub = _connectivity.onlineChanges.listen(
@@ -69,6 +93,7 @@ class _MapPageState extends State<MapPage> {
   @override
   void dispose() {
     _connectivitySub?.cancel();
+    if (widget.rideRecording == null) _rideRecording.dispose();
     _points
       ..removeListener(_onPointsChanged)
       ..dispose();
@@ -242,6 +267,19 @@ class _MapPageState extends State<MapPage> {
     }
   }
 
+  void _showRideHistory() {
+    final userId = widget.userId;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClerkAuthBuilder(
+          builder: (context, auth) => auth.user?.id == userId
+              ? RideHistoryPage(storage: _rideStorage)
+              : const Scaffold(body: Center(child: BackButton())),
+        ),
+      ),
+    );
+  }
+
   // --- UI ------------------------------------------------------------------
 
   @override
@@ -354,7 +392,12 @@ class _MapPageState extends State<MapPage> {
                     child: const Icon(Icons.my_location),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                RideRecordingPanel(
+                  controller: _rideRecording,
+                  onShowHistory: _showRideHistory,
+                ),
+                const SizedBox(height: 8),
                 if (_route != null) ...[
                   _RouteInfoCard(
                     route: _route!,

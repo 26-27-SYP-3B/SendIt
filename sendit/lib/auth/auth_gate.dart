@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../home/home_shell.dart';
 import '../profile/driver_profile.dart';
 import '../profile/profile_card.dart';
+import '../rides/widgets/ride_session_guard.dart';
+import '../rides/widgets/ride_session_scope.dart';
 import '../social/friends.dart';
 import '../social/social_api.dart';
 import '../social/social_controller.dart';
@@ -41,21 +43,24 @@ class AuthGate extends StatelessWidget {
                   user.username?.trim() ?? '',
                   'Fahrer ${user.id.substring(user.id.length - 6)}',
                 ].firstWhere((value) => value.isNotEmpty);
-                return HomeShell(
+                return RideSessionScope(
                   key: ValueKey(user.id),
                   userId: user.id,
-                  driverName: String.fromCharCodes(name.runes.take(120)),
-                  sessionToken: () async {
-                    if (auth.user?.id != user.id) {
-                      throw const SocialException('unauthenticated');
-                    }
-                    final token = await auth.sessionToken();
-                    if (auth.user?.id != user.id) {
-                      throw const SocialException('unauthenticated');
-                    }
-                    return token.jwt;
-                  },
-                  start: (social) => _SignedInView(social: social),
+                  child: HomeShell(
+                    userId: user.id,
+                    driverName: String.fromCharCodes(name.runes.take(120)),
+                    sessionToken: () async {
+                      if (auth.user?.id != user.id) {
+                        throw const SocialException('unauthenticated');
+                      }
+                      final token = await auth.sessionToken();
+                      if (auth.user?.id != user.id) {
+                        throw const SocialException('unauthenticated');
+                      }
+                      return token.jwt;
+                    },
+                    start: (social) => _SignedInView(social: social),
+                  ),
                 );
               }
 
@@ -85,6 +90,7 @@ class _SignedInView extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = ClerkAuth.of(context);
     final user = auth.user!;
+    final rideSession = RideSessionScope.of(context);
 
     return Center(
       child: SingleChildScrollView(
@@ -92,7 +98,7 @@ class _SignedInView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ClerkUserButton(),
+            ClerkUserButton(onSessionChange: rideSession.run),
             const SizedBox(height: 24),
             Text(
               'Willkommen bei SendIt!',
@@ -118,7 +124,10 @@ class _SignedInView extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(builder: (context) => const SettingsView()),
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        SettingsView(rideSession: rideSession),
+                  ),
                 );
               },
               icon: const Icon(Icons.settings),
@@ -132,7 +141,9 @@ class _SignedInView extends StatelessWidget {
 }
 
 class SettingsView extends StatefulWidget {
-  const SettingsView({super.key});
+  const SettingsView({super.key, required this.rideSession});
+
+  final RideSessionGuard rideSession;
 
   @override
   State<SettingsView> createState() => _SettingsViewState();
@@ -142,10 +153,19 @@ class _SettingsViewState extends State<SettingsView> {
   bool _isSigningOut = false;
 
   Future<void> _signOut() async {
+    if (_isSigningOut) return;
     setState(() {
       _isSigningOut = true;
     });
 
+    try {
+      await widget.rideSession.run(context, _performSignOut);
+    } finally {
+      if (mounted) setState(() => _isSigningOut = false);
+    }
+  }
+
+  Future<void> _performSignOut() async {
     final auth = ClerkAuth.of(context);
     bool failed = false;
 

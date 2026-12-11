@@ -1,3 +1,5 @@
+import 'rides/fake_ride_draft_storage.dart';
+
 import 'dart:async';
 
 import 'package:clerk_auth/clerk_auth.dart' as clerk;
@@ -7,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sendit/auth/auth_gate.dart';
 import 'package:sendit/home/home_shell.dart';
 import 'package:sendit/map/map_page.dart';
+import 'package:sendit/rides/widgets/ride_session_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _DisabledTelemetry extends Fake implements clerk.Telemetry {
@@ -99,13 +102,22 @@ Future<void> _showSettings(WidgetTester tester, _Auth auth) async {
   await _show(
     tester,
     auth,
-    Scaffold(
-      body: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const SettingsView())),
-          child: const Text('Einstellungen öffnen'),
+    RideSessionScope(
+      draftStorage: MemoryRideDraftStorage(),
+      userId: auth.user.id,
+      child: Scaffold(
+        body: Builder(
+          builder: (context) {
+            final rideSession = RideSessionScope.of(context);
+            return TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SettingsView(rideSession: rideSession),
+                ),
+              ),
+              child: const Text('Einstellungen öffnen'),
+            );
+          },
         ),
       ),
     ),
@@ -177,13 +189,18 @@ void main() {
       await _show(
         tester,
         auth,
-        Scaffold(
-          body: HomeShell(
-            userId: auth.user.id,
-            driverName: 'Testfahrer',
-            sessionToken: () async => throw StateError('Chat ist deaktiviert'),
-            start: (_) => const Text('Startansicht'),
-            socialUrl: '',
+        RideSessionScope(
+          draftStorage: MemoryRideDraftStorage(),
+          userId: auth.user.id,
+          child: Scaffold(
+            body: HomeShell(
+              userId: auth.user.id,
+              driverName: 'Testfahrer',
+              sessionToken: () async =>
+                  throw StateError('Chat ist deaktiviert'),
+              start: (_) => const Text('Startansicht'),
+              socialUrl: '',
+            ),
           ),
         ),
       );
@@ -194,6 +211,10 @@ void main() {
       await tester.pumpAndSettle();
       final map = find.byType(MapPage);
       expect(tester.widget<MapPage>(map).userId, 'driver-42');
+      expect(
+        tester.widget<MapPage>(map).rideRecording,
+        same(RideSessionScope.of(tester.element(map)).controller),
+      );
       final mapState = tester.state(map);
 
       await tester.tap(find.text('Start'));

@@ -145,6 +145,48 @@ empfangen und die Freundschaft entfernen.
 
 ## Prüfen
 
+### Fahrtenaufzeichnung und Abmelden
+
+Laufende Fahrten werden nach GPS-Punkten, zusätzlich alle fünf Sekunden und
+beim Wechsel in den Hintergrund lokal zwischengespeichert. Jede Benutzer-ID
+hat eine eigene Datei im App-Datenverzeichnis. Eine vollständig geschriebene
+temporäre Datei ersetzt den letzten Zwischenstand, sodass ein abgebrochener
+Schreibvorgang die vorherige Sicherung nicht überschreibt.
+
+Nach einem Neustart wird der letzte erfolgreich geschriebene Zwischenstand
+pausiert wiederhergestellt. Auf der Karte kann die Fahrt fortgesetzt,
+gespeichert oder nach Bestätigung verworfen werden. Die Unterbrechung zählt
+weder zur Fahrtdauer noch zur Strecke. Bei einem abrupten Abbruch können noch
+nicht fertig geschriebene Änderungen fehlen. Schreib- und Lesefehler werden
+angezeigt; ein vorhandener, nicht lesbarer Zwischenstand wird erst nach
+ausdrücklichem Verwerfen überschrieben.
+
+Bei laufender oder pausierter Fahrt bieten die Einstellungen und das
+Clerk-Benutzermenü vor dem Abmelden **Speichern**, **Verwerfen** und
+**Abbrechen** an. Dasselbe gilt beim Kontowechsel. Erst nach erfolgreichem
+Speichern wird die Sitzung beendet; bei einem Schreibfehler bleibt die Fahrt
+pausiert und kann erneut gespeichert werden. Ohne GPS-Punkte ist nur das
+bewusste Verwerfen oder Abbrechen möglich.
+
+Die Widget-Tests prüfen die echten Einstellungs- und Clerk-Buttons mit einem
+lokalen Auth-Testdouble. Folgende Geräteprüfungen bleiben zusätzlich nötig:
+
+1. Über Clerk anmelden, eine Fahrt starten und GPS-Punkte erfassen.
+2. Auf Android und iPhone den Bildschirm sperren, weitergehen, entsperren und
+   prüfen, dass zusätzliche Punkte und die Fahrtdauer aufgezeichnet wurden.
+3. Sowohl laufend als auch pausiert über Einstellungen und Clerk abmelden:
+   Abbrechen erhält die Fahrt; Speichern erhält sie nach erneutem Login in der
+   Historie; Verwerfen legt keinen neuen Historieneintrag an.
+4. Bei mehreren Konten wechseln und prüfen, dass die Fahrt ausschließlich in
+   der Historie des ursprünglichen Benutzers liegt.
+5. Während einer laufenden und einer pausierten Fahrt den App-Prozess beenden,
+   neu starten und mit demselben Konto anmelden. Die Fahrt muss pausiert mit
+   dem letzten Zwischenstand erscheinen. Fortsetzen, Speichern und Verwerfen
+   testen; nach Speichern/Verwerfen darf sie nicht erneut wiederhergestellt
+   werden.
+
+### Automatisierte Tests
+
 ```bash
 flutter analyze
 flutter test

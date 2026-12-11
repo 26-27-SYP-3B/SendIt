@@ -15,6 +15,9 @@ SendIt changes:
   Other main-frame loading errors remain visible.
 - Do not update a dismissed OAuth overlay's title.
 - Add explicit types to four declarations for current Dart analyzer rules.
+- Add `ClerkUserButton.onSessionChange` to wrap single/all-account sign-out
+  and account switching. SendIt uses the same ride guard as its settings page
+  to save or explicitly discard an active/paused ride before changing sessions.
 
 The application tests cover callback recognition and duplicate events. A live
 provider authorization is still required to verify a complete OAuth round trip.

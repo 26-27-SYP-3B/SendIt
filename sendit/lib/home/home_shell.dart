@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
+import '../rides/widgets/ride_session_scope.dart';
 import '../social/chat.dart';
 import '../social/social_api.dart';
 import '../social/social_controller.dart';
@@ -78,7 +79,11 @@ class _HomeShellState extends State<HomeShell> {
             index: _index,
             children: [
               widget.start(_social),
-              MapPage(userId: widget.userId),
+              MapPage(
+                key: ValueKey(widget.userId),
+                userId: widget.userId,
+                rideRecording: RideSessionScope.of(context).controller,
+              ),
               if (_social case final SocialController social)
                 ChatList(social: social)
               else
