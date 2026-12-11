@@ -177,7 +177,15 @@ void main() {
       await _show(
         tester,
         auth,
-        const Scaffold(body: HomeShell(start: Text('Startansicht'))),
+        Scaffold(
+          body: HomeShell(
+            userId: auth.user.id,
+            driverName: 'Testfahrer',
+            sessionToken: () async => throw StateError('Chat ist deaktiviert'),
+            start: (_) => const Text('Startansicht'),
+            socialUrl: '',
+          ),
+        ),
       );
 
       expect(find.text('Startansicht'), findsOneWidget);
