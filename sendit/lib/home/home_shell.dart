@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
+import '../theme/sendit_theme.dart';
 import '../rides/widgets/ride_recording_panel.dart';
 import '../rides/widgets/ride_history_page.dart';
 import '../rides/services/ride_storage.dart';
@@ -125,6 +126,7 @@ class _HomeShellState extends State<HomeShell> {
         ),
         const Divider(height: 1),
         NavigationBar(
+          height: 80 + 16 * dashboardScale(context),
           selectedIndex: _index,
           onDestinationSelected: _selectTab,
           destinations: [

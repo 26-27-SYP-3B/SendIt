@@ -178,12 +178,22 @@ class _SignedInView extends StatelessWidget {
     final name = profile.name.trim().split(RegExp(r'\s+')).first;
     final theme = Theme.of(context);
 
+    final scale = dashboardScale(context);
+    final gap = 12 + 6 * scale;
+    final actionHeight = 56 + 10 * scale;
+    final buttonText = theme.textTheme.labelLarge!.copyWith(
+      fontSize: 17 + 3 * scale,
+    );
+
     Future<void> openSettings() => Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => SettingsView(rideSession: rideSession)),
     );
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(SendItSpace.l),
+      padding: EdgeInsets.symmetric(
+        horizontal: 16 + 6 * scale,
+        vertical: 12 + 4 * scale,
+      ),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: SendItSpace.maxWidth),
@@ -198,22 +208,23 @@ class _SignedInView extends StatelessWidget {
                       child: Text(
                         name.isEmpty ? 'Servus!' : 'Servus, $name',
                         style: theme.textTheme.headlineSmall?.copyWith(
-                          fontSize: 30,
+                          fontSize: 30 + 4 * scale,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: SendItSpace.s),
                   IconButton(
+                    iconSize: 24 + 6 * scale,
                     tooltip: 'Benachrichtigungen',
                     onPressed: () => _planned(context),
                     icon: const Icon(Icons.notifications_none_rounded),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: gap),
               _RideStats(userId: user.id),
-              const SizedBox(height: 12),
+              SizedBox(height: gap),
               ProfileCard(
                 profile: profile,
                 onSave: (profile) => saveDriverProfile(auth, profile),
@@ -221,8 +232,13 @@ class _SignedInView extends StatelessWidget {
                     ? null
                     : FriendsInProfile(social: social!),
               ),
-              const SizedBox(height: SendItSpace.m),
+              SizedBox(height: gap),
               OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(56, actionHeight),
+                  textStyle: buttonText,
+                  iconSize: 20 + 6 * scale,
+                ),
                 onPressed: openSettings,
                 icon: const Icon(Icons.settings_outlined),
                 label: const Text('Einstellungen'),
@@ -247,6 +263,7 @@ class _RideStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scale = dashboardScale(context);
     const demo = bool.fromEnvironment('SENDIT_PREVIEW');
     return FutureBuilder(
       future: RideStorage(userId: userId).load(),
@@ -282,9 +299,9 @@ class _RideStats extends StatelessWidget {
                     width: compact
                         ? bounds.maxWidth
                         : (bounds.maxWidth - 16) / 3,
-                    padding: const EdgeInsets.symmetric(
+                    padding: EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 10,
+                      vertical: 10 + 7 * scale,
                     ),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surfaceContainerHigh,
@@ -296,12 +313,13 @@ class _RideStats extends StatelessWidget {
                         Text(
                           value,
                           style: theme.textTheme.headlineSmall?.copyWith(
-                            fontSize: 28,
+                            fontSize: 28 + 6 * scale,
                           ),
                         ),
                         Text(
                           label,
                           style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: 12 + 4 * scale,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),

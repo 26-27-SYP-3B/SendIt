@@ -11,6 +11,19 @@ abstract final class SendItSpace {
   static const maxWidth = 480.0;
 }
 
+// Scale the dashboard within the safe area. Large system text can still
+// grow beyond these sizes and the page remains scrollable.
+double dashboardScale(BuildContext context) {
+  final window = View.of(context);
+  // SafeArea has already consumed the insets in the local MediaQuery.
+  final insets = EdgeInsets.fromViewPadding(
+    window.padding,
+    window.devicePixelRatio,
+  );
+  final height = MediaQuery.sizeOf(context).height - insets.vertical;
+  return ((height - 690) / 170).clamp(0.0, 1.0);
+}
+
 ThemeData sendItTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final primary = dark ? const Color(0xFFFF8A50) : const Color(0xFFC44D14);
@@ -159,6 +172,7 @@ ThemeData sendItTheme(Brightness brightness) {
       indicatorColor: scheme.primaryContainer,
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
+          size: 28,
           color: states.contains(WidgetState.selected)
               ? scheme.onPrimaryContainer
               : scheme.onSurfaceVariant,
@@ -166,6 +180,7 @@ ThemeData sendItTheme(Brightness brightness) {
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => text.labelMedium!.copyWith(
+          fontSize: 14,
           color: states.contains(WidgetState.selected)
               ? scheme.onSurface
               : scheme.onSurfaceVariant,

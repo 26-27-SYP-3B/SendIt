@@ -32,16 +32,22 @@ class ProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scale = dashboardScale(context);
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(SendItSpace.l),
+        padding: EdgeInsets.all(16 + 6 * scale),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(
               header: true,
-              child: Text('Mein Profil', style: theme.textTheme.titleMedium),
+              child: Text(
+                'Mein Profil',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 19 + 6 * scale,
+                ),
+              ),
             ),
             const SizedBox(height: SendItSpace.l),
             _ProfileField(label: 'Name', value: profile.name),
@@ -51,6 +57,17 @@ class ProfileCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  minimumSize: Size(56, 56 + 10 * scale),
+                  iconSize: 20 + 6 * scale,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 20 + 10 * scale,
+                    vertical: 12,
+                  ),
+                  textStyle: theme.textTheme.labelLarge?.copyWith(
+                    fontSize: 17 + 3 * scale,
+                  ),
+                ),
                 onPressed: () => _edit(context),
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Profil bearbeiten'),
@@ -77,16 +94,18 @@ class _ProfileField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scale = dashboardScale(context);
     final isEmpty = value.isEmpty;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: 12 + 6 * scale),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
             style: theme.textTheme.labelMedium?.copyWith(
+              fontSize: 12 + 4 * scale,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
@@ -95,10 +114,11 @@ class _ProfileField extends StatelessWidget {
             isEmpty ? 'Noch nicht angegeben' : value,
             style: isEmpty
                 ? theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14 + 4 * scale,
                     color: theme.colorScheme.onSurfaceVariant,
                     fontStyle: FontStyle.italic,
                   )
-                : theme.textTheme.bodyLarge,
+                : theme.textTheme.bodyLarge?.copyWith(fontSize: 16 + 4 * scale),
           ),
         ],
       ),
