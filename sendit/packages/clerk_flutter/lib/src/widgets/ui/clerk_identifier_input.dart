@@ -221,7 +221,6 @@ class _SwapIdentifierButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10ns = ClerkAuth.localizationsOf(context);
-    final themeExtension = ClerkAuth.themeExtensionOf(context);
     return Align(
       alignment: AlignmentDirectional.centerEnd,
       child: TextButton(
