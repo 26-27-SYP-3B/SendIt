@@ -354,16 +354,10 @@ class _UsePasskeyAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final authState = ClerkAuth.of(context);
     final l10ns = authState.localizationsOf(context);
-    final themeExtension = ClerkAuth.themeExtensionOf(context);
-    return Center(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Text(
-          l10ns.usePasskeyInstead,
-          style: themeExtension.styles.clickableText,
-        ),
-      ),
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.key_rounded),
+      label: Text(l10ns.usePasskeyInstead),
     );
   }
 }

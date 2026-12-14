@@ -7,7 +7,7 @@ import 'package:clerk_flutter/src/widgets/ui/clerk_phone_number_form_field.dart'
 import 'package:clerk_flutter/src/widgets/ui/clerk_text_form_field.dart';
 import 'package:clerk_flutter/src/widgets/ui/closeable.dart';
 import 'package:clerk_flutter/src/widgets/ui/common.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:phone_input/phone_input_package.dart';
 
 /// A class that allows an identifier to be input, depending on what the
@@ -224,9 +224,8 @@ class _SwapIdentifierButton extends StatelessWidget {
     final themeExtension = ClerkAuth.themeExtensionOf(context);
     return Align(
       alignment: AlignmentDirectional.centerEnd,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+      child: TextButton(
+        onPressed: onTap,
         child: Text(
           l10ns.grammar.toLitany(
             strategies
@@ -235,7 +234,6 @@ class _SwapIdentifierButton extends StatelessWidget {
             note: l10ns.switchTo,
             context: context,
           ),
-          style: themeExtension.styles.clickableText,
         ),
       ),
     );

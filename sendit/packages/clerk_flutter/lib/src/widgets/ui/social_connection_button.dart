@@ -4,7 +4,6 @@ import 'package:clerk_flutter/src/widgets/ui/clerk_cached_image.dart';
 import 'package:clerk_flutter/src/widgets/ui/common.dart';
 import 'package:flutter/material.dart';
 
-/// should we invert the logo for dark mode?
 extension on clerk.SocialConnection {
   bool get invertLogoForDarkMode => const [
         clerk.Strategy.oauthApple,
@@ -16,58 +15,37 @@ extension on clerk.SocialConnection {
       ].contains(strategy);
 }
 
-/// The [SocialConnectionButton] is to be used with the authentication flow when working with
-/// a an oAuth provider. When there is sufficient space, an [Icon] and [Text] description of
-/// the provider. Else, just the [Icon].
-///
-@immutable
+/// An accessible button for a configured sign-in provider.
 class SocialConnectionButton extends StatelessWidget {
-  /// Constructs a new [SocialConnectionButton].
   const SocialConnectionButton({
     super.key,
     required this.connection,
     required this.onPressed,
   });
 
-  /// Function to call when a strategy chosen
-  final VoidCallback? onPressed;
-
-  /// The oAuth provider this button represents.
   final clerk.SocialConnection connection;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final themeExtension = ClerkAuth.themeExtensionOf(context);
-    return SizedBox(
-      width: 45,
-      height: 30,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 200),
-        opacity: onPressed == null ? 0.5 : 1.0,
-        child: MaterialButton(
-          onPressed: onPressed,
-          elevation: 2.0,
-          shape: RoundedRectangleBorder(
-            borderRadius: borderRadius4,
-            side: BorderSide(color: themeExtension.colors.borderSide),
-          ),
-          textColor: themeExtension.colors.lightweightText,
+    final theme = ClerkAuth.themeExtensionOf(context);
+    return Tooltip(
+      message: connection.name,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.square(48),
+          padding: const EdgeInsets.all(8),
+        ),
+        child: ExcludeSemantics(
           child: connection.logoUrl.isNotEmpty
               ? ClerkCachedImage(
                   connection.logoUrl,
                   invertColors: connection.invertLogoForDarkMode &&
-                      themeExtension.brightness == Brightness.dark,
-                  width: 14,
+                      theme.brightness == Brightness.dark,
+                  width: 20,
                 )
-              : Text(
-                  connection.name.initials,
-                  textAlign: TextAlign.center,
-                  style: themeExtension.styles.heading.copyWith(
-                    height: .1,
-                    fontSize: 16,
-                  ),
-                  textScaler: TextScaler.noScaling,
-                ),
+              : Text(connection.name.initials, textAlign: TextAlign.center),
         ),
       ),
     );
