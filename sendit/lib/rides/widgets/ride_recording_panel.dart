@@ -10,10 +10,12 @@ class RideRecordingPanel extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onShowHistory,
+    this.expanded = false,
   });
 
   final RideRecordingController controller;
   final VoidCallback onShowHistory;
+  final bool expanded;
 
   @override
   State<RideRecordingPanel> createState() => _RideRecordingPanelState();
@@ -102,10 +104,11 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
     final controller = widget.controller;
     final state = controller.state;
 
-    return Card(
+    final theme = Theme.of(context);
+    final panel = Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(widget.expanded ? 20 : 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -133,16 +136,40 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Gespeicherte Fahrten',
-                  onPressed: controller.isStopping
-                      ? null
-                      : widget.onShowHistory,
-                  icon: const Icon(Icons.history),
-                ),
+                if (!widget.expanded)
+                  IconButton(
+                    tooltip: 'Gespeicherte Fahrten',
+                    onPressed: controller.isStopping
+                        ? null
+                        : widget.onShowHistory,
+                    icon: const Icon(Icons.history),
+                  ),
               ],
             ),
-            if (state != RideRecordingState.idle)
+            if (widget.expanded) ...[
+              const SizedBox(height: 24),
+              for (final (label, value, key) in [
+                (
+                  'Distanz',
+                  '${(controller.distanceMeters / 1000).toStringAsFixed(2).replaceAll('.', ',')} km',
+                  'ride_distance',
+                ),
+                (
+                  'Fahrzeit',
+                  _formatDuration(controller.duration),
+                  'ride_duration',
+                ),
+              ]) ...[
+                Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                Text(value, key: Key(key), style: theme.textTheme.displaySmall),
+                const SizedBox(height: 18),
+              ],
+            ] else if (state != RideRecordingState.idle)
               Wrap(
                 spacing: 12,
                 runSpacing: 4,
@@ -247,6 +274,23 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
           ],
         ),
       ),
+    );
+    if (!widget.expanded) return panel;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        panel,
+        const SizedBox(height: 18),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.history, size: 28),
+            title: const Text('Gespeicherte Fahrten'),
+            subtitle: const Text('Strecken und Fahrzeiten ansehen'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: controller.isStopping ? null : widget.onShowHistory,
+          ),
+        ),
+      ],
     );
   }
 }

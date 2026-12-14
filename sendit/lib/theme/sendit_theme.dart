@@ -257,3 +257,78 @@ ButtonStyle destructiveButtonStyle(BuildContext context) {
     foregroundColor: scheme.onError,
   );
 }
+
+class SendItPage extends StatelessWidget {
+  const SendItPage({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scale = dashboardScale(context);
+    final text = theme.textTheme;
+    final labels = text.labelLarge!.copyWith(fontSize: 17 + 3 * scale);
+    final action = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(56, 56 + 10 * scale)),
+      textStyle: WidgetStatePropertyAll(labels),
+      iconSize: WidgetStatePropertyAll(20 + 6 * scale),
+    );
+    final body = text.bodyLarge!.copyWith(fontSize: 17 + 3 * scale);
+    final detail = text.bodyMedium!.copyWith(fontSize: 15 + 3 * scale);
+    final heading = text.headlineSmall!.copyWith(fontSize: 26 + 5 * scale);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: text.copyWith(
+          displaySmall: text.displaySmall!.copyWith(fontSize: 36 + 6 * scale),
+          headlineSmall: heading,
+          titleMedium: text.titleMedium!.copyWith(fontSize: 21 + 4 * scale),
+          titleSmall: text.titleMedium!.copyWith(fontSize: 19 + 4 * scale),
+          bodyLarge: body,
+          bodyMedium: detail,
+          labelLarge: labels,
+          labelMedium: text.labelMedium!.copyWith(fontSize: 13 + 3 * scale),
+        ),
+        appBarTheme: theme.appBarTheme.copyWith(
+          toolbarHeight: 60 + 12 * scale,
+          titleTextStyle: heading,
+          iconTheme: IconThemeData(
+            size: 26 + 4 * scale,
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        listTileTheme: theme.listTileTheme.copyWith(
+          minTileHeight: 80 + 20 * scale,
+          titleTextStyle: body,
+          subtitleTextStyle: detail.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: action.merge(theme.filledButtonTheme.style),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: action.merge(theme.outlinedButtonTheme.style),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: action.merge(theme.textButtonTheme.style),
+        ),
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          contentPadding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 16 + 6 * scale,
+          ),
+          floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+            (states) => body.copyWith(
+              color: states.contains(WidgetState.error)
+                  ? theme.colorScheme.error
+                  : states.contains(WidgetState.focused)
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+      child: child,
+    );
+  }
+}

@@ -40,10 +40,12 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
   clerk.Strategy _strategy = clerk.Strategy.unknown;
   Identifier _identifier = const Identifier('');
   String _password = '';
+  int _passwordReset = 0;
   String _code = '';
 
   void _onError(clerk.ClerkError _) {
     setState(() {
+      _passwordReset++;
       _password = _code = '';
       if (!_strategy.requiresCode) _strategy = clerk.Strategy.unknown;
     });
@@ -92,7 +94,7 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
           await authState.attemptSignIn(
             strategy: strategy!,
             identifier: _identifier.identifier.orNullIfEmpty,
-            password: _password.orNullIfEmpty,
+            password: strategy.isPassword ? _password.orNullIfEmpty : null,
             code: code?.orNullIfEmpty,
             redirectUrl: redirectUri?.toString(),
           );
@@ -233,9 +235,28 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
             initialValue: _identifier,
             strategies: env.identificationStrategies.toList(),
             onChanged: (identifier) => _identifier = identifier,
-            onSubmit: (_) => _continue(authState),
+            onSubmit: (_) {
+              if (env.hasPasswordStrategy && _password.isEmpty) {
+                FocusScope.of(context).nextFocus();
+              } else {
+                _continue(authState);
+              }
+            },
           ),
         ),
+
+        if (showIdentifierInput && env.hasPasswordStrategy)
+          Padding(
+            padding: topPadding8,
+            child: ClerkTextFormField(
+              key: ValueKey(_passwordReset),
+              label: l10ns.password,
+              obscureText: true,
+              onChanged: _updatePassword,
+              onSubmit: (_) =>
+                  _continue(authState, strategy: clerk.Strategy.password),
+            ),
+          ),
 
         // Identifier
         Openable(

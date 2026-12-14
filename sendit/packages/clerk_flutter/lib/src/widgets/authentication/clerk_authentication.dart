@@ -63,70 +63,74 @@ class _ClerkAuthenticationState extends State<ClerkAuthentication>
       _state = _AuthState.signingUp;
     }
 
-    return ClerkVerticalCard(
-      topPortion: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.branding case final branding?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-              child: Column(
-                children: [
-                  branding,
-                  if (!_state.isSigningIn) ...[
-                    verticalMargin12,
-                    Text(localizations.signUp,
-                        style: Theme.of(context).textTheme.headlineSmall)
-                  ],
-                ],
-              ),
-            )
-          else
-            ClerkPanelHeader(
-              title: _state.isSigningIn
-                  ? localizations.signInTo(display.applicationName)
-                  : localizations.signUpTo(display.applicationName),
-              subtitle: _state.isSigningIn
-                  ? localizations.welcomeBackPleaseSignInToContinue
-                  : localizations.welcomePleaseFillInTheDetailsToGetStarted,
-            ),
+    final form = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.branding case final branding?)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
             child: Column(
               children: [
-                if (authState.env.hasOauthStrategies) ...[
-                  Closeable(
-                    closed: authState.isSigningUp ||
-                        (authState.isSigningIn &&
-                            authState.signIn!.verification?.strategy.isOauth !=
-                                true),
-                    child: const ClerkOAuthPanel(),
-                  ),
-                  Closeable(
-                    closed: authState.isSigningUp || authState.isSigningIn,
-                    child: const OrDivider(),
-                  ),
+                branding,
+                if (!_state.isSigningIn) ...[
+                  verticalMargin12,
+                  Text(localizations.signUp,
+                      style: Theme.of(context).textTheme.headlineSmall)
                 ],
-                Openable(
-                  open: _state.isSigningIn,
-                  keepAlive: true,
-                  child: const ClerkSignInPanel(),
-                ),
-                Openable(
-                  open: _state.isSigningUp,
-                  keepAlive: true,
-                  child: const ClerkSignUpPanel(),
-                ),
               ],
             ),
+          )
+        else
+          ClerkPanelHeader(
+            title: _state.isSigningIn
+                ? localizations.signInTo(display.applicationName)
+                : localizations.signUpTo(display.applicationName),
+            subtitle: _state.isSigningIn
+                ? localizations.welcomeBackPleaseSignInToContinue
+                : localizations.welcomePleaseFillInTheDetailsToGetStarted,
           ),
-        ],
-      ),
-      bottomPortion: _BottomPortion(
-        state: _state,
-        onChange: () => setState(() => _state = _state.nextState),
-      ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              if (authState.env.hasOauthStrategies) ...[
+                Closeable(
+                  closed: authState.isSigningUp ||
+                      (authState.isSigningIn &&
+                          authState.signIn!.verification?.strategy.isOauth !=
+                              true),
+                  child: const ClerkOAuthPanel(),
+                ),
+                Closeable(
+                  closed: authState.isSigningUp || authState.isSigningIn,
+                  child: const OrDivider(),
+                ),
+              ],
+              Openable(
+                open: _state.isSigningIn,
+                keepAlive: true,
+                child: const ClerkSignInPanel(),
+              ),
+              Openable(
+                open: _state.isSigningUp,
+                keepAlive: true,
+                child: const ClerkSignUpPanel(),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
+    final footer = _BottomPortion(
+      state: _state,
+      onChange: () => setState(() => _state = _state.nextState),
+    );
+    if (widget.branding != null &&
+        !display.branded &&
+        !display.showDevmodeWarning) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [form, footer]);
+    }
+    return ClerkVerticalCard(topPortion: form, bottomPortion: footer);
   }
 }
 
@@ -157,7 +161,10 @@ class _BottomPortion extends StatelessWidget {
                 state.isSigningIn
                     ? localizations.dontHaveAnAccount
                     : localizations.alreadyHaveAnAccount,
-                style: themeExtension.styles.subheading,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: themeExtension.colors.lightweightText),
                 textAlign: TextAlign.center,
               ),
               TextButton(

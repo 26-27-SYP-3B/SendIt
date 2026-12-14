@@ -90,34 +90,39 @@ class _HomeShellState extends State<HomeShell> {
                 userId: widget.userId,
                 rideRecording: RideSessionScope.of(context).controller,
               ),
-              ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text(
-                    'Ausfahrten',
-                    style: Theme.of(context).textTheme.headlineSmall,
+              SendItPage(
+                child: Builder(
+                  builder: (context) => ListView(
+                    padding: EdgeInsets.all(16 + 6 * dashboardScale(context)),
+                    children: [
+                      Text(
+                        'Ausfahrten',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 16),
+                      RideRecordingPanel(
+                        expanded: true,
+                        controller: RideSessionScope.of(context).controller,
+                        onShowHistory: () {
+                          final id = widget.userId;
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ClerkAuthBuilder(
+                                builder: (context, auth) => auth.user?.id == id
+                                    ? RideHistoryPage(
+                                        storage: RideStorage(userId: id),
+                                      )
+                                    : const Scaffold(
+                                        body: Center(child: BackButton()),
+                                      ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  RideRecordingPanel(
-                    controller: RideSessionScope.of(context).controller,
-                    onShowHistory: () {
-                      final id = widget.userId;
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ClerkAuthBuilder(
-                            builder: (context, auth) => auth.user?.id == id
-                                ? RideHistoryPage(
-                                    storage: RideStorage(userId: id),
-                                  )
-                                : const Scaffold(
-                                    body: Center(child: BackButton()),
-                                  ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                ),
               ),
               if (_social case final SocialController social)
                 ChatList(social: social),

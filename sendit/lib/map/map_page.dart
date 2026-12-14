@@ -280,8 +280,8 @@ class _MapPageState extends State<MapPage> {
             CameraFit.coordinates(
               coordinates: route.points,
               padding: EdgeInsets.fromLTRB(
-                math.min(48, size.width * .15),
-                math.min(96, size.height * .25),
+                math.min(66, size.width * .20),
+                math.min(128, size.height * .30),
                 math.min(100, size.width * .28),
                 math.min(40, size.height * .15),
               ),
@@ -338,6 +338,11 @@ class _MapPageState extends State<MapPage> {
 
   @override
   Widget build(BuildContext context) {
+    return SendItPage(child: Builder(builder: _mapContent));
+  }
+
+  Widget _mapContent(BuildContext context) {
+    final scale = dashboardScale(context);
     final scheme = Theme.of(context).colorScheme;
     final points = _points.points;
 
@@ -417,9 +422,9 @@ class _MapPageState extends State<MapPage> {
                   ],
                 ),
                 Positioned(
-                  top: SendItSpace.m,
-                  left: SendItSpace.m,
-                  right: SendItSpace.m,
+                  top: 14 + 5 * scale,
+                  left: 16 + 4 * scale,
+                  right: 16 + 4 * scale,
                   child: OutlinedButton.icon(
                     onPressed: _findWaypoint,
                     style: OutlinedButton.styleFrom(
@@ -429,7 +434,7 @@ class _MapPageState extends State<MapPage> {
                       elevation: 2,
                       foregroundColor: scheme.onSurfaceVariant,
                     ),
-                    icon: const Icon(Icons.search_rounded),
+                    icon: Icon(Icons.search_rounded, size: 26 + 4 * scale),
                     label: const Align(
                       alignment: Alignment.centerLeft,
                       child: Text('Ziel suchen'),
@@ -445,7 +450,10 @@ class _MapPageState extends State<MapPage> {
                         heroTag: 'my_location',
                         tooltip: 'Mein Standort',
                         onPressed: _goToMyLocation,
-                        child: const Icon(Icons.my_location_rounded),
+                        child: Icon(
+                          Icons.my_location_rounded,
+                          size: 26 + 4 * scale,
+                        ),
                       ),
                     ],
                   ),
@@ -464,11 +472,11 @@ class _MapPageState extends State<MapPage> {
               ),
               child: SingleChildScrollView(
                 primary: false,
-                padding: const EdgeInsets.fromLTRB(
-                  SendItSpace.l,
-                  SendItSpace.s,
-                  SendItSpace.l,
-                  SendItSpace.m,
+                padding: EdgeInsets.fromLTRB(
+                  18 + 5 * scale,
+                  10,
+                  18 + 5 * scale,
+                  16 + 6 * scale,
                 ),
                 child: Center(
                   child: ConstrainedBox(
@@ -484,7 +492,7 @@ class _MapPageState extends State<MapPage> {
                               color: scheme.outline,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const SizedBox(width: 36, height: 4),
+                            child: const SizedBox(width: 48, height: 5),
                           ),
                         ),
                         const SizedBox(height: SendItSpace.s),
@@ -512,7 +520,7 @@ class _MapPageState extends State<MapPage> {
                           Text.rich(
                             TextSpan(
                               children: [
-                                TextSpan(text: points.first.name),
+                                TextSpan(text: '${points.first.name} '),
                                 const WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
                                   child: Icon(
@@ -521,7 +529,7 @@ class _MapPageState extends State<MapPage> {
                                     semanticLabel: 'nach',
                                   ),
                                 ),
-                                TextSpan(text: points.last.name),
+                                TextSpan(text: ' ${points.last.name}'),
                               ],
                             ),
                             style: Theme.of(context).textTheme.bodyMedium
@@ -534,7 +542,7 @@ class _MapPageState extends State<MapPage> {
                                 : 'Setze einen zweiten Punkt, um eine Route zu erstellen.',
                           ),
                         if (_route != null || !_points.canCreateRoute)
-                          const SizedBox(height: SendItSpace.s),
+                          SizedBox(height: 14 + 5 * scale),
                         FilledButton.icon(
                           key: const Key('create_route_button'),
                           onPressed: _points.canCreateRoute && !_routeLoading

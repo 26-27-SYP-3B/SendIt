@@ -65,19 +65,26 @@ class AuthGate extends StatelessWidget {
                 );
               }
 
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(SendItSpace.l),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
+              return SendItPage(
                 child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: SendItSpace.maxWidth,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 12,
                     ),
-                    child: OAuthCompletion(
-                      auth: auth,
-                      child: const ClerkAuthentication(
-                        branding: _SendItBrand(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: SendItSpace.maxWidth,
+                        ),
+                        child: OAuthCompletion(
+                          auth: auth,
+                          child: const ClerkAuthentication(
+                            branding: _SendItBrand(),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -101,7 +108,10 @@ class _SendItBrand extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: CustomPaint(
-            size: const Size(64, 38),
+            size: Size(
+              84 + 14 * dashboardScale(context),
+              50 + 8 * dashboardScale(context),
+            ),
             painter: _RoadMark(
               theme.colorScheme.primary,
               theme.colorScheme.onPrimary,
@@ -111,13 +121,15 @@ class _SendItBrand extends StatelessWidget {
         const SizedBox(height: SendItSpace.s),
         Text(
           'SendIt',
-          style: theme.textTheme.displaySmall?.copyWith(fontSize: 40),
+          style: theme.textTheme.displaySmall?.copyWith(
+            fontSize: 48 + 8 * dashboardScale(context),
+          ),
         ),
         const SizedBox(height: 8),
         Text(
           'Gemeinsam fahren. Gemeinsam ankommen.',
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
+          style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
@@ -186,7 +198,10 @@ class _SignedInView extends StatelessWidget {
     );
 
     Future<void> openSettings() => Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => SettingsView(rideSession: rideSession)),
+      MaterialPageRoute(
+        builder: (_) =>
+            SendItPage(child: SettingsView(rideSession: rideSession)),
+      ),
     );
 
     return SingleChildScrollView(
@@ -408,6 +423,7 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   Widget build(BuildContext context) {
+    final scale = dashboardScale(context);
     final mode = AppearanceScope.maybeOf(context);
     final email = ClerkAuth.of(context, listen: false).user?.email;
     return Scaffold(
@@ -420,7 +436,7 @@ class _SettingsViewState extends State<SettingsView> {
             child: CustomScrollView(
               slivers: [
                 SliverPadding(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(16 + 6 * scale),
                   sliver: SliverFillRemaining(
                     hasScrollBody: false,
                     child: Column(
@@ -445,10 +461,13 @@ class _SettingsViewState extends State<SettingsView> {
                         ]) ...[
                           ListTile(
                             contentPadding: EdgeInsets.zero,
-                            leading: Icon(icon),
+                            leading: Icon(icon, size: 26 + 5 * scale),
                             title: Text(title),
                             subtitle: Text(detail),
-                            trailing: const Icon(Icons.chevron_right_rounded),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 26 + 4 * scale,
+                            ),
                             onTap: () => title == 'Konto'
                                 ? _openAccount(context, widget.rideSession)
                                 : _planned(context),
@@ -456,7 +475,7 @@ class _SettingsViewState extends State<SettingsView> {
                           const Divider(height: 1),
                         ],
                         if (mode != null) ...[
-                          const SizedBox(height: 20),
+                          SizedBox(height: 26 + 10 * scale),
                           Text(
                             'Darstellung',
                             style: Theme.of(context).textTheme.labelMedium,
@@ -473,7 +492,14 @@ class _SettingsViewState extends State<SettingsView> {
                                     ? Axis.vertical
                                     : Axis.horizontal,
                                 style: SegmentedButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
+                                  minimumSize: Size(48, 60 + 8 * scale),
+                                  textStyle: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(
+                                        fontSize: 15 + 2 * scale,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 4,
                                   ),

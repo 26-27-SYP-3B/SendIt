@@ -76,6 +76,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    return SendItPage(child: Builder(builder: _page));
+  }
+
+  Widget _page(BuildContext context) {
+    final scale = dashboardScale(context);
+    final inset = 16 + 6 * scale;
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
@@ -105,7 +111,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(labelText: 'Name'),
                     ),
-                    const SizedBox(height: SendItSpace.l),
+                    SizedBox(height: 20 + 8 * scale),
                     TextField(
                       key: const Key('profile-location'),
                       controller: _location,
@@ -114,13 +120,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(labelText: 'Wohnort'),
                     ),
-                    const SizedBox(height: SendItSpace.l),
+                    SizedBox(height: 20 + 8 * scale),
                     TextField(
                       key: const Key('profile-bio'),
                       controller: _bio,
                       enabled: !_saving,
-                      minLines: 5,
-                      maxLines: 6,
+                      minLines: compact ? 4 : 6,
+                      maxLines: 7,
                       maxLength: DriverProfile.maxBioLength,
                       maxLengthEnforcement: MaxLengthEnforcement.enforced,
                       textCapitalization: TextCapitalization.sentences,
@@ -175,8 +181,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               : const Text('Speichern'),
                         );
                         final fontSize = MediaQuery.textScalerOf(context)
-                            .scale(15);
-                        if (MediaQuery.sizeOf(context).width - 32 <
+                            .scale(17 + 3 * scale);
+                        if (MediaQuery.sizeOf(context).width - 2 * inset <
                             fontSize * 16) {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,17 +207,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     return ListView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.all(inset),
                       children: fields,
                     );
                   }
                   return SingleChildScrollView(
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(inset),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        minHeight: (constraints.maxHeight - 32).clamp(
+                        minHeight: (constraints.maxHeight - 2 * inset).clamp(
                           0.0,
                           double.infinity,
                         ),
