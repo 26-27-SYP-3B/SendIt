@@ -73,17 +73,11 @@ class _ClerkAuthenticationState extends State<ClerkAuthentication>
               child: Column(
                 children: [
                   branding,
-                  verticalMargin12,
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      _state.isSigningIn
-                          ? localizations.signIn
-                          : localizations.signUp,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+                  if (!_state.isSigningIn) ...[
+                    verticalMargin12,
+                    Text(localizations.signUp,
+                        style: Theme.of(context).textTheme.headlineSmall)
+                  ],
                 ],
               ),
             )

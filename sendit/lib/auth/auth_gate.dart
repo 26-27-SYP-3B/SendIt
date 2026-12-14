@@ -9,7 +9,7 @@ import '../rides/widgets/ride_session_scope.dart';
 import '../social/friends.dart';
 import '../social/social_api.dart';
 import '../social/social_controller.dart';
-import '../social/social_widgets.dart';
+import '../rides/services/ride_storage.dart';
 import '../theme/appearance_scope.dart';
 import '../theme/sendit_theme.dart';
 import 'oauth_completion.dart';
@@ -101,7 +101,7 @@ class _SendItBrand extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: CustomPaint(
-            size: const Size(54, 32),
+            size: const Size(64, 38),
             painter: _RoadMark(
               theme.colorScheme.primary,
               theme.colorScheme.onPrimary,
@@ -109,7 +109,18 @@ class _SendItBrand extends StatelessWidget {
           ),
         ),
         const SizedBox(height: SendItSpace.s),
-        Text('SendIt', style: theme.textTheme.displaySmall),
+        Text(
+          'SendIt',
+          style: theme.textTheme.displaySmall?.copyWith(fontSize: 40),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Gemeinsam fahren. Gemeinsam ankommen.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
@@ -186,32 +197,28 @@ class _SignedInView extends StatelessWidget {
                       header: true,
                       child: Text(
                         name.isEmpty ? 'Servus!' : 'Servus, $name',
-                        style: theme.textTheme.displaySmall,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontSize: 30,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: SendItSpace.s),
                   IconButton(
-                    tooltip: 'Konto verwalten',
-                    onPressed: () => _openAccount(context, rideSession),
-                    icon: const Icon(Icons.account_circle_outlined),
+                    tooltip: 'Benachrichtigungen',
+                    onPressed: () => _planned(context),
+                    icon: const Icon(Icons.notifications_none_rounded),
                   ),
                 ],
               ),
-              const SizedBox(height: SendItSpace.xl),
-              FilledButton.icon(
-                onPressed: () => HomeShell.openMap(context),
-                icon: const Icon(Icons.alt_route_rounded),
-                label: const Text('Route planen'),
-              ),
-              const SizedBox(height: SendItSpace.l),
+              const SizedBox(height: 12),
+              _RideStats(userId: user.id),
+              const SizedBox(height: 12),
               ProfileCard(
                 profile: profile,
                 onSave: (profile) => saveDriverProfile(auth, profile),
                 friends: social == null
-                    ? const SocialStatus(
-                        'Die Freundesliste ist noch nicht eingerichtet.',
-                      )
+                    ? null
                     : FriendsInProfile(social: social!),
               ),
               const SizedBox(height: SendItSpace.m),
@@ -224,6 +231,88 @@ class _SignedInView extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+void _planned(BuildContext context) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('Diese Funktion ist noch in Arbeit.')),
+  );
+}
+
+class _RideStats extends StatelessWidget {
+  const _RideStats({required this.userId});
+  final String userId;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const demo = bool.fromEnvironment('SENDIT_PREVIEW');
+    return FutureBuilder(
+      future: RideStorage(userId: userId).load(),
+      builder: (context, snapshot) {
+        final rides = snapshot.data;
+        final distance = rides?.fold<double>(
+          0,
+          (total, ride) => total + ride.distanceMeters,
+        );
+        final values = [
+          (
+            demo
+                ? '1.240'
+                : distance == null
+                ? '–'
+                : (distance / 1000).round().toString(),
+            'km',
+          ),
+          (demo ? '12' : rides?.length.toString() ?? '–', 'Fahrten'),
+          (demo ? '4' : '–', 'Level'),
+        ];
+        return LayoutBuilder(
+          builder: (context, bounds) {
+            final compact =
+                MediaQuery.textScalerOf(context).scale(16) >
+                bounds.maxWidth / 13;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (value, label) in values)
+                  Container(
+                    width: compact
+                        ? bounds.maxWidth
+                        : (bounds.maxWidth - 16) / 3,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          value,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontSize: 28,
+                          ),
+                        ),
+                        Text(
+                          label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -310,64 +399,104 @@ class _SettingsViewState extends State<SettingsView> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: SendItSpace.maxWidth),
-            child: ListView(
-              padding: const EdgeInsets.all(SendItSpace.l),
-              children: [
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.person_outline_rounded),
-                    title: Text(
-                      'Konto',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    subtitle: email == null ? null : Text(email),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _openAccount(context, widget.rideSession),
-                  ),
-                ),
-                if (mode != null) ...[
-                  const SizedBox(height: SendItSpace.xl),
-                  Text(
-                    'Darstellung',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: SendItSpace.s),
-                  ValueListenableBuilder(
-                    valueListenable: mode,
-                    builder: (context, selected, _) => Card(
-                      child: RadioGroup<ThemeMode>(
-                        groupValue: selected,
-                        onChanged: (value) {
-                          if (value != null) mode.value = value;
-                        },
-                        child: const Column(
-                          children: [
-                            RadioListTile(
-                              value: ThemeMode.light,
-                              title: Text('Hell'),
-                            ),
-                            Divider(height: 1),
-                            RadioListTile(
-                              value: ThemeMode.dark,
-                              title: Text('Dunkel'),
-                            ),
-                            Divider(height: 1),
-                            RadioListTile(
-                              value: ThemeMode.system,
-                              title: Text('System'),
-                            ),
-                          ],
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.all(16),
+                  sliver: SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (icon, title, detail) in [
+                          (
+                            Icons.person_outline_rounded,
+                            'Konto',
+                            email ?? 'Name, E-Mail, Passwort',
+                          ),
+                          (
+                            Icons.shield_outlined,
+                            'Privatsphäre',
+                            'Wer sieht deine Fahrten',
+                          ),
+                          (
+                            Icons.notifications_none_rounded,
+                            'Benachrichtigungen',
+                            'Ausfahrten, Freunde',
+                          ),
+                        ]) ...[
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(icon),
+                            title: Text(title),
+                            subtitle: Text(detail),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => title == 'Konto'
+                                ? _openAccount(context, widget.rideSession)
+                                : _planned(context),
+                          ),
+                          const Divider(height: 1),
+                        ],
+                        if (mode != null) ...[
+                          const SizedBox(height: 20),
+                          Text(
+                            'Darstellung',
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          ValueListenableBuilder(
+                            valueListenable: mode,
+                            builder: (context, selected, _) {
+                              return SegmentedButton<ThemeMode>(
+                                direction:
+                                    MediaQuery.textScalerOf(context).scale(16) >
+                                            20 ||
+                                        MediaQuery.sizeOf(context).width < 360
+                                    ? Axis.vertical
+                                    : Axis.horizontal,
+                                style: SegmentedButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                segments: const [
+                                  ButtonSegment(
+                                    value: ThemeMode.light,
+                                    label: Text('Hell'),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.dark,
+                                    label: Text('Dunkel'),
+                                  ),
+                                  ButtonSegment(
+                                    value: ThemeMode.system,
+                                    label: Text('System'),
+                                  ),
+                                ],
+                                selected: {selected},
+                                onSelectionChanged: (selection) =>
+                                    mode.value = selection.single,
+                              );
+                            },
+                          ),
+                        ],
+                        const Spacer(),
+                        const SizedBox(height: 24),
+                        FilledButton.icon(
+                          onPressed: _isSigningOut ? null : _signOut,
+                          icon: const Icon(Icons.logout_rounded),
+                          label: Text(
+                            _isSigningOut ? 'Abmelden...' : 'Abmelden',
+                          ),
+                          style: destructiveButtonStyle(context),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                ],
-                const SizedBox(height: SendItSpace.xl),
-                FilledButton.icon(
-                  onPressed: _isSigningOut ? null : _signOut,
-                  icon: const Icon(Icons.logout_rounded),
-                  label: Text(_isSigningOut ? 'Abmelden...' : 'Abmelden'),
-                  style: destructiveButtonStyle(context),
                 ),
               ],
             ),

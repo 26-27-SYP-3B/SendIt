@@ -137,7 +137,9 @@ class _MapPageState extends State<MapPage> {
   void _showSnack(String text, {SnackBarAction? action}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), action: action));
+      ..showSnackBar(
+        SnackBar(content: Text(text), action: action, persist: false),
+      );
   }
 
   // --- Mein Standort -------------------------------------------------------
@@ -243,7 +245,10 @@ class _MapPageState extends State<MapPage> {
   Future<void> _findWaypoint() async {
     final point = await showSearch<MapPoint?>(
       context: context,
-      delegate: _WaypointSearch(_points.points),
+      delegate: _WaypointSearch(
+        _points.points,
+        () => _addPoint(_mapController.camera.center),
+      ),
     );
     if (mounted && point != null) {
       _mapController.move(point.position, 14);
@@ -297,6 +302,23 @@ class _MapPageState extends State<MapPage> {
     } finally {
       if (mounted) setState(() => _routeLoading = false);
     }
+  }
+
+  void _acceptRoute() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: RideRecordingPanel(
+            controller: _rideRecording,
+            onShowHistory: _showRideHistory,
+          ),
+        ),
+      ),
+    );
   }
 
   void _showRideHistory() {
@@ -394,21 +416,26 @@ class _MapPageState extends State<MapPage> {
                     ),
                   ],
                 ),
-                if (points.isNotEmpty)
-                  Positioned(
-                    top: SendItSpace.m,
-                    left: SendItSpace.m,
-                    right: SendItSpace.m,
-                    child: OutlinedButton.icon(
-                      onPressed: _findWaypoint,
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: scheme.surfaceContainerLowest,
-                        shape: const StadiumBorder(),
-                      ),
-                      icon: const Icon(Icons.search_rounded),
-                      label: const Text('Wegpunkt suchen'),
+                Positioned(
+                  top: SendItSpace.m,
+                  left: SendItSpace.m,
+                  right: SendItSpace.m,
+                  child: OutlinedButton.icon(
+                    onPressed: _findWaypoint,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: scheme.surfaceContainerLowest,
+                      shape: const StadiumBorder(),
+                      side: BorderSide.none,
+                      elevation: 2,
+                      foregroundColor: scheme.onSurfaceVariant,
+                    ),
+                    icon: const Icon(Icons.search_rounded),
+                    label: const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Ziel suchen'),
                     ),
                   ),
+                ),
                 Positioned(
                   bottom: SendItSpace.l,
                   right: SendItSpace.m,
@@ -419,16 +446,6 @@ class _MapPageState extends State<MapPage> {
                         tooltip: 'Mein Standort',
                         onPressed: _goToMyLocation,
                         child: const Icon(Icons.my_location_rounded),
-                      ),
-                      const SizedBox(height: SendItSpace.s),
-                      FloatingActionButton(
-                        heroTag: 'map_center_point',
-                        tooltip: 'Punkt in der Kartenmitte setzen',
-                        onPressed: () =>
-                            _addPoint(_mapController.camera.center),
-                        backgroundColor: scheme.surfaceContainerLowest,
-                        foregroundColor: scheme.onSurface,
-                        child: const Icon(Icons.add_location_alt_outlined),
                       ),
                     ],
                   ),
@@ -487,12 +504,30 @@ class _MapPageState extends State<MapPage> {
                           ),
                           const SizedBox(height: SendItSpace.s),
                         ],
-                        if (_route case final route?)
+                        if (_route case final route?) ...[
                           _RouteInfoCard(
                             route: route,
                             onClose: () => setState(() => _route = null),
-                          )
-                        else if (_points.isLoaded && !_points.canCreateRoute)
+                          ),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(text: points.first.name),
+                                const WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Icon(
+                                    Icons.arrow_forward,
+                                    size: 16,
+                                    semanticLabel: 'nach',
+                                  ),
+                                ),
+                                TextSpan(text: points.last.name),
+                              ],
+                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ] else if (_points.isLoaded && !_points.canCreateRoute)
                           _Hint(
                             points.isEmpty
                                 ? 'Lange auf die Karte drücken, um einen Punkt zu setzen.'
@@ -503,7 +538,7 @@ class _MapPageState extends State<MapPage> {
                         FilledButton.icon(
                           key: const Key('create_route_button'),
                           onPressed: _points.canCreateRoute && !_routeLoading
-                              ? _createRoute
+                              ? (_route == null ? _createRoute : _acceptRoute)
                               : null,
                           icon: _routeLoading
                               ? const SizedBox.square(
@@ -518,14 +553,11 @@ class _MapPageState extends State<MapPage> {
                             child: Text(
                               _routeLoading
                                   ? 'Route wird berechnet…'
-                                  : 'Route erstellen',
+                                  : _route == null
+                                  ? 'Route erstellen'
+                                  : 'Route übernehmen',
                             ),
                           ),
-                        ),
-                        const SizedBox(height: SendItSpace.s),
-                        RideRecordingPanel(
-                          controller: _rideRecording,
-                          onShowHistory: _showRideHistory,
                         ),
                       ],
                     ),
@@ -779,9 +811,11 @@ class _Hint extends StatelessWidget {
 }
 
 class _WaypointSearch extends SearchDelegate<MapPoint?> {
-  _WaypointSearch(this.points) : super(searchFieldLabel: 'Wegpunkt suchen');
+  _WaypointSearch(this.points, this.addCenter)
+    : super(searchFieldLabel: 'Wegpunkt suchen');
 
   final List<MapPoint> points;
+  final VoidCallback addCenter;
 
   @override
   List<Widget> buildActions(BuildContext context) => [
@@ -809,7 +843,19 @@ class _WaypointSearch extends SearchDelegate<MapPoint?> {
         .where((point) => point.name.toLowerCase().contains(filter))
         .toList();
     if (matches.isEmpty) {
-      return const Center(child: Text('Kein Wegpunkt gefunden'));
+      return ListView(
+        children: [
+          const ListTile(title: Text('Kein gespeicherter Wegpunkt gefunden')),
+          ListTile(
+            leading: const Icon(Icons.add_location_alt_outlined),
+            title: const Text('Punkt in der Kartenmitte setzen'),
+            onTap: () {
+              close(context, null);
+              addCenter();
+            },
+          ),
+        ],
+      );
     }
     return ListView.builder(
       itemCount: matches.length,

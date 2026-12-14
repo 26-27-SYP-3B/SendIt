@@ -324,22 +324,22 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
 
         verticalMargin16,
 
-        if (env.user.passkeySettings.showSignInButton &&
-            env.supportsPasskeys) //
-          FutureBuilder(
-            future: _passkeyAvailable,
-            builder: (context, snapshot) {
-              return Openable(
-                open: snapshot.data == true && signIn.status.isUnknown,
-                builder: (context) => _UsePasskeyAction(
-                  onTap: () =>
-                      _continue(authState, strategy: clerk.Strategy.passkey),
-                ),
-              );
-            },
-          ),
-
-        verticalMargin16,
+        if (signIn.status.isUnknown) ...[
+          const OrDivider(),
+          if (env.user.passkeySettings.showSignInButton && env.supportsPasskeys)
+            FutureBuilder(
+              future: _passkeyAvailable,
+              builder: (context, snapshot) => _UsePasskeyAction(
+                onTap: snapshot.data == true
+                    ? () =>
+                        _continue(authState, strategy: clerk.Strategy.passkey)
+                    : null,
+              ),
+            )
+          else
+            const _UsePasskeyAction(onTap: null),
+          verticalMargin16,
+        ],
       ],
     );
   }
@@ -348,17 +348,19 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
 class _UsePasskeyAction extends StatelessWidget {
   const _UsePasskeyAction({required this.onTap});
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final authState = ClerkAuth.of(context);
     final l10ns = authState.localizationsOf(context);
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: const Icon(Icons.key_rounded),
-      label: Text(l10ns.usePasskeyInstead),
-    );
+    return SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: onTap,
+          icon: const Icon(Icons.key_rounded),
+          label: Text(l10ns.usePasskeyInstead),
+        ));
   }
 }
 

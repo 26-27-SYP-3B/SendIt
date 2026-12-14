@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
+import '../rides/widgets/ride_recording_panel.dart';
+import '../rides/widgets/ride_history_page.dart';
+import '../rides/services/ride_storage.dart';
+
+import 'package:clerk_flutter/clerk_flutter.dart';
+
 import '../rides/widgets/ride_session_scope.dart';
 import '../social/chat.dart';
 import '../social/social_api.dart';
@@ -8,10 +14,6 @@ import '../social/social_controller.dart';
 import '../social/social_widgets.dart';
 
 class HomeShell extends StatefulWidget {
-  static void openMap(BuildContext context) {
-    context.findAncestorStateOfType<_HomeShellState>()?._selectTab(1);
-  }
-
   const HomeShell({
     super.key,
     required this.userId,
@@ -87,14 +89,37 @@ class _HomeShellState extends State<HomeShell> {
                 userId: widget.userId,
                 rideRecording: RideSessionScope.of(context).controller,
               ),
-              if (_social case final SocialController social)
-                ChatList(social: social)
-              else
-                const Center(
-                  child: SocialStatus(
-                    'Der Chat-Dienst ist noch nicht eingerichtet.',
+              ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(
+                    'Ausfahrten',
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  RideRecordingPanel(
+                    controller: RideSessionScope.of(context).controller,
+                    onShowHistory: () {
+                      final id = widget.userId;
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ClerkAuthBuilder(
+                            builder: (context, auth) => auth.user?.id == id
+                                ? RideHistoryPage(
+                                    storage: RideStorage(userId: id),
+                                  )
+                                : const Scaffold(
+                                    body: Center(child: BackButton()),
+                                  ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              if (_social case final SocialController social)
+                ChatList(social: social),
             ],
           ),
         ),
@@ -113,17 +138,23 @@ class _HomeShellState extends State<HomeShell> {
               selectedIcon: Icon(Icons.map_rounded),
               label: 'Karte',
             ),
-            NavigationDestination(
-              icon: UnreadBadge(
-                count: unread,
-                child: Icon(
-                  _index == 2
-                      ? Icons.chat_bubble_rounded
-                      : Icons.chat_bubble_outline,
-                ),
-              ),
-              label: 'Chats',
+            const NavigationDestination(
+              icon: Icon(Icons.two_wheeler_outlined),
+              selectedIcon: Icon(Icons.two_wheeler_rounded),
+              label: 'Ausfahrten',
             ),
+            if (_social != null)
+              NavigationDestination(
+                icon: UnreadBadge(
+                  count: unread,
+                  child: Icon(
+                    _index == 3
+                        ? Icons.chat_bubble_rounded
+                        : Icons.chat_bubble_outline,
+                  ),
+                ),
+                label: 'Chats',
+              ),
           ],
         ),
       ],

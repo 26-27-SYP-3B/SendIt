@@ -24,6 +24,12 @@ ThemeData sendItTheme(Brightness brightness) {
         onPrimaryContainer: dark
             ? const Color(0xFFFFDCCD)
             : const Color(0xFF5A1D00),
+        secondaryContainer: dark
+            ? const Color(0xFF5C2A10)
+            : const Color(0xFFFFDCCD),
+        onSecondaryContainer: dark
+            ? const Color(0xFFFFDCCD)
+            : const Color(0xFF5A1D00),
         secondary: dark ? const Color(0xFFC3C6CC) : const Color(0xFF3A3E45),
         onSecondary: dark ? const Color(0xFF1B1D21) : Colors.white,
         tertiary: dark ? const Color(0xFF6F9CFF) : const Color(0xFF2F6FDE),

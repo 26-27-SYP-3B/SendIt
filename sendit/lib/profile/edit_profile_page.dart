@@ -91,108 +91,140 @@ class _EditProfilePageState extends State<EditProfilePage> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: SendItSpace.maxWidth),
-              child: ListView(
-                padding: const EdgeInsets.all(SendItSpace.l),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                children: [
-                  TextField(
-                    key: const Key('profile-name'),
-                    controller: _name,
-                    enabled: !_saving,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Name'),
-                  ),
-                  const SizedBox(height: SendItSpace.l),
-                  TextField(
-                    key: const Key('profile-location'),
-                    controller: _location,
-                    enabled: !_saving,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Wohnort'),
-                  ),
-                  const SizedBox(height: SendItSpace.l),
-                  TextField(
-                    key: const Key('profile-bio'),
-                    controller: _bio,
-                    enabled: !_saving,
-                    minLines: 3,
-                    maxLines: 6,
-                    maxLength: DriverProfile.maxBioLength,
-                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Kurzbeschreibung',
-                      hintText: 'Erzähl anderen kurz, wer du bist.',
-                      alignLabelWithHint: true,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact =
+                      constraints.maxHeight < 500 ||
+                      MediaQuery.textScalerOf(context).scale(16) > 24;
+                  final fields = <Widget>[
+                    TextField(
+                      key: const Key('profile-name'),
+                      controller: _name,
+                      enabled: !_saving,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'Name'),
                     ),
-                  ),
-                  if (_failed) ...[
-                    const SizedBox(height: 8),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        'Das Profil konnte nicht gespeichert werden. '
-                        'Bitte versuche es erneut.',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                    const SizedBox(height: SendItSpace.l),
+                    TextField(
+                      key: const Key('profile-location'),
+                      controller: _location,
+                      enabled: !_saving,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(labelText: 'Wohnort'),
+                    ),
+                    const SizedBox(height: SendItSpace.l),
+                    TextField(
+                      key: const Key('profile-bio'),
+                      controller: _bio,
+                      enabled: !_saving,
+                      minLines: 5,
+                      maxLines: 6,
+                      maxLength: DriverProfile.maxBioLength,
+                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Kurzbeschreibung',
+                        hintText: 'Erzähl anderen kurz, wer du bist.',
+                        alignLabelWithHint: true,
+                      ),
+                    ),
+                    if (_failed) ...[
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Das Profil konnte nicht gespeichert werden. '
+                          'Bitte versuche es erneut.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (!compact) const Spacer(),
+                    const SizedBox(height: 24),
+                    Builder(
+                      builder: (context) {
+                        final cancel = OutlinedButton(
+                          onPressed: _saving ? null : _cancel,
+                          child: const Text('Abbrechen'),
+                        );
+                        final save = FilledButton(
+                          onPressed: _saving ? null : _save,
+                          child: _saving
+                              ? Semantics(
+                                  liveRegion: true,
+                                  child: Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: SendItSpace.s,
+                                    children: [
+                                      const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                      const Text('Wird gespeichert…'),
+                                    ],
+                                  ),
+                                )
+                              : const Text('Speichern'),
+                        );
+                        final fontSize = MediaQuery.textScalerOf(context)
+                            .scale(15);
+                        if (MediaQuery.sizeOf(context).width - 32 <
+                            fontSize * 16) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              save,
+                              const SizedBox(height: SendItSpace.s),
+                              cancel,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: cancel),
+                            const SizedBox(width: SendItSpace.m),
+                            Expanded(child: save),
+                          ],
+                        );
+                      },
+                    ),
+                  ];
+                  if (compact) {
+                    return ListView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.all(16),
+                      children: fields,
+                    );
+                  }
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.all(16),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - 32).clamp(
+                          0.0,
+                          double.infinity,
+                        ),
+                      ),
+                      child: IntrinsicHeight(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: fields,
                         ),
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 24),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cancel = OutlinedButton(
-                        onPressed: _saving ? null : _cancel,
-                        child: const Text('Abbrechen'),
-                      );
-                      final save = FilledButton(
-                        onPressed: _saving ? null : _save,
-                        child: _saving
-                            ? Semantics(
-                                liveRegion: true,
-                                child: Wrap(
-                                  alignment: WrapAlignment.center,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: SendItSpace.s,
-                                  children: [
-                                    const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                    const Text('Wird gespeichert…'),
-                                  ],
-                                ),
-                              )
-                            : const Text('Speichern'),
-                      );
-                      final fontSize = MediaQuery.textScalerOf(context)
-                          .scale(15);
-                      if (constraints.maxWidth < fontSize * 16) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            save,
-                            const SizedBox(height: SendItSpace.s),
-                            cancel,
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: cancel),
-                          const SizedBox(width: SendItSpace.m),
-                          Expanded(child: save),
-                        ],
-                      );
-                    },
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
