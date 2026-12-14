@@ -33,13 +33,7 @@ class ClerkVerticalCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius12,
-        boxShadow: [
-          BoxShadow(
-            color: themeExtension.colors.altBackground,
-            offset: const Offset(0.0, 6.0),
-            blurRadius: 12,
-          )
-        ],
+        border: Border.all(color: themeExtension.colors.borderSide),
       ),
       child: Material(
         borderRadius: borderRadius12,
@@ -53,8 +47,6 @@ class ClerkVerticalCard extends StatelessWidget {
                 borderRadius: borderRadius6,
                 clipBehavior: Clip.antiAlias,
                 color: themeExtension.colors.background,
-                elevation: 1.0,
-                shadowColor: themeExtension.colors.altBackground,
                 child: topPortion,
               ),
               bottomPortion,
@@ -75,7 +67,7 @@ class ClerkVerticalCard extends StatelessWidget {
                   child: Text(
                     l10ns.developmentMode,
                     style: themeExtension.styles.heading
-                        .copyWith(color: Colors.orange),
+                        .copyWith(color: themeExtension.colors.lightweightText),
                   ),
                 ),
                 verticalMargin12,

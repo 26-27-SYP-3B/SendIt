@@ -8,7 +8,6 @@ import 'package:clerk_flutter/src/utils/identifier.dart';
 import 'package:clerk_flutter/src/utils/localization_extensions.dart';
 import 'package:clerk_flutter/src/widgets/ui/clerk_code_input.dart';
 import 'package:clerk_flutter/src/widgets/ui/clerk_control_buttons.dart';
-import 'package:clerk_flutter/src/widgets/ui/clerk_material_button.dart';
 import 'package:clerk_flutter/src/widgets/ui/clerk_phone_number_form_field.dart';
 import 'package:clerk_flutter/src/widgets/ui/clerk_text_form_field.dart';
 import 'package:clerk_flutter/src/widgets/ui/closeable.dart';
@@ -468,7 +467,10 @@ class _FormField extends StatelessWidget {
             onChanged: (identifier) => values[attribute.attr] = identifier,
           ),
         _Attribute attribute when attribute.associated is _Attribute => Flex(
-            direction: attribute.isFirstName ? Axis.horizontal : Axis.vertical,
+            direction: attribute.isFirstName &&
+                    MediaQuery.textScalerOf(context).scale(16) <= 21
+                ? Axis.horizontal
+                : Axis.vertical,
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(fit: FlexFit.loose, child: _formField(attribute)),
@@ -518,21 +520,14 @@ class _ControlButtonsState extends State<_ControlButtons> {
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    final acceptance = hasLegalAcceptance == false;
-                    setState(() => hasLegalAcceptance = acceptance);
-                    widget.onAcceptTerms(acceptance);
+                Checkbox(
+                  value: hasLegalAcceptance,
+                  semanticLabel: ClerkAuth.localizationsOf(context).acceptTerms,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => hasLegalAcceptance = value);
+                    widget.onAcceptTerms(value);
                   },
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 8, 8, 8),
-                    child: Icon(
-                      hasLegalAcceptance
-                          ? Icons.check_box_outlined
-                          : Icons.check_box_outline_blank,
-                    ),
-                  ),
                 ),
                 const Expanded(child: _LegalAcceptanceConfirmation()),
               ],
@@ -544,6 +539,9 @@ class _ControlButtonsState extends State<_ControlButtons> {
             padding: verticalPadding16,
             child: ClerkControlButtons(
               onContinue: widget.onContinue,
+              continueLabel: widget.onBack == null
+                  ? ClerkAuth.localizationsOf(context).signUp
+                  : null,
               onBack: widget.onBack,
             ),
           ),
@@ -697,15 +695,9 @@ class _CodeInputBoxState extends State<_CodeInputBox> {
             ),
             Padding(
               padding: topPadding8,
-              child: SizedBox(
-                width: 80,
-                height: 20,
-                child: ClerkMaterialButton(
-                  style: ClerkMaterialButtonStyle.light,
+              child: TextButton(
                   onPressed: widget.onResend,
-                  label: Text(widget.localizations.resend),
-                ),
-              ),
+                  child: Text(widget.localizations.resend)),
             ),
           ],
         ),

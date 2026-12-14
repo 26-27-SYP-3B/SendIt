@@ -1,64 +1,35 @@
 import 'package:clerk_flutter/src/widgets/control/clerk_auth.dart';
-import 'package:clerk_flutter/src/widgets/ui/clerk_material_button.dart';
-import 'package:clerk_flutter/src/widgets/ui/common.dart';
 import 'package:flutter/material.dart';
 
-/// A simple button providing a UI for continuing
-///
+/// Navigation and primary action for an authentication step.
 class ClerkControlButtons extends StatelessWidget {
-  /// Constructor
   const ClerkControlButtons({
     super.key,
     required this.onContinue,
     required this.onBack,
+    this.continueLabel,
   });
 
-  /// Callback for continue button
   final VoidCallback? onContinue;
-
-  /// Callback for back button
   final VoidCallback? onBack;
-
-  bool get _requiresContinue => onContinue is VoidCallback;
-
-  bool get _requiresBack => onBack is VoidCallback;
+  final String? continueLabel;
 
   @override
   Widget build(BuildContext context) {
     final l10ns = ClerkAuth.localizationsOf(context);
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_requiresBack) //
-          Expanded(
-            child: ClerkMaterialButton(
-              onPressed: onBack,
-              label: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.arrow_left_sharp),
-                  horizontalMargin4,
-                  Center(child: Text(l10ns.back)),
-                ],
-              ),
-            ),
+        if (onContinue != null)
+          FilledButton(
+            onPressed: onContinue,
+            child:
+                Text(continueLabel ?? l10ns.cont, textAlign: TextAlign.center),
           ),
-        if (_requiresBack && _requiresContinue) //
-          horizontalMargin8,
-        if (_requiresContinue) //
-          Expanded(
-            child: ClerkMaterialButton(
-              onPressed: onContinue,
-              label: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(child: Text(l10ns.cont)),
-                  horizontalMargin4,
-                  const Icon(Icons.arrow_right_sharp),
-                ],
-              ),
-            ),
+        if (onBack != null)
+          OutlinedButton(
+            onPressed: onBack,
+            child: Text(l10ns.back, textAlign: TextAlign.center),
           ),
       ],
     );
