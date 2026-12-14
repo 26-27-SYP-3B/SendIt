@@ -61,7 +61,7 @@ ThemeData sendItTheme(Brightness brightness) {
           height: 1.45,
         ),
         labelLarge: base.textTheme.labelLarge?.copyWith(
-          fontSize: 15,
+          fontSize: 17,
           fontWeight: FontWeight.w600,
           height: 1.2,
         ),
@@ -73,7 +73,7 @@ ThemeData sendItTheme(Brightness brightness) {
       )
       .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
-  const target = Size(48, 48);
+  const target = Size(56, 56);
   const padding = EdgeInsets.symmetric(horizontal: 20, vertical: 12);
   OutlineInputBorder border(Color color, [double width = 1]) =>
       OutlineInputBorder(
@@ -127,7 +127,7 @@ ThemeData sendItTheme(Brightness brightness) {
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(minimumSize: target),
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,

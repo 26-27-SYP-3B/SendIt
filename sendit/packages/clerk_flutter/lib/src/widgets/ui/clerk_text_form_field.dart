@@ -154,45 +154,48 @@ class _TextFieldState extends State<_TextField> {
     final localizations = ClerkAuth.localizationsOf(context);
     final german = Localizations.localeOf(context).languageCode == 'de';
     final label = widget.label;
-    return TextFormField(
-      initialValue: widget.initial,
-      autofocus: widget.autofocus,
-      focusNode: widget.focusNode,
-      onChanged: widget.onChanged,
-      onFieldSubmitted: widget.onSubmit,
-      obscureText: _obscure,
-      autocorrect: widget.obscureText == null,
-      validator: (text) => widget.validator?.call(text) == false
-          ? (german ? 'Prüfe deine Eingabe.' : 'Check your entry.')
-          : null,
-      inputFormatters: widget.inputFormatters,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      decoration: InputDecoration(
-        labelText: label != null && widget.isOptional
-            ? '$label ${localizations.optional}'
-            : label,
-        hintText: widget.hint,
-        errorText: widget.isMissing
-            ? (german ? 'Fülle dieses Feld aus.' : 'Fill in this field.')
-            : null,
-        suffixIcon: widget.obscureText == null
-            ? null
-            : IconButton(
-                tooltip: _obscure
-                    ? (german ? 'Passwort anzeigen' : 'Show password')
-                    : (german ? 'Passwort ausblenden' : 'Hide password'),
-                onPressed: () {
-                  if (widget.onObscure case final toggle?) {
-                    toggle();
-                  } else {
-                    setState(() => _obscure = !_obscure);
-                  }
-                },
-                icon: Icon(_obscure
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined),
-              ),
-      ),
-    );
+    return Padding(
+        padding:
+            EdgeInsets.only(top: MediaQuery.textScalerOf(context).scale(10)),
+        child: TextFormField(
+          initialValue: widget.initial,
+          autofocus: widget.autofocus,
+          focusNode: widget.focusNode,
+          onChanged: widget.onChanged,
+          onFieldSubmitted: widget.onSubmit,
+          obscureText: _obscure,
+          autocorrect: widget.obscureText == null,
+          validator: (text) => widget.validator?.call(text) == false
+              ? (german ? 'Prüfe deine Eingabe.' : 'Check your entry.')
+              : null,
+          inputFormatters: widget.inputFormatters,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          decoration: InputDecoration(
+            labelText: label != null && widget.isOptional
+                ? '$label ${localizations.optional}'
+                : label,
+            hintText: widget.hint,
+            errorText: widget.isMissing
+                ? (german ? 'Fülle dieses Feld aus.' : 'Fill in this field.')
+                : null,
+            suffixIcon: widget.obscureText == null
+                ? null
+                : IconButton(
+                    tooltip: _obscure
+                        ? (german ? 'Passwort anzeigen' : 'Show password')
+                        : (german ? 'Passwort ausblenden' : 'Hide password'),
+                    onPressed: () {
+                      if (widget.onObscure case final toggle?) {
+                        toggle();
+                      } else {
+                        setState(() => _obscure = !_obscure);
+                      }
+                    },
+                    icon: Icon(_obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined),
+                  ),
+          ),
+        ));
   }
 }
