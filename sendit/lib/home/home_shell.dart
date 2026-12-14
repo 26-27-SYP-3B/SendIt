@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
@@ -9,6 +8,10 @@ import '../social/social_controller.dart';
 import '../social/social_widgets.dart';
 
 class HomeShell extends StatefulWidget {
+  static void openMap(BuildContext context) {
+    context.findAncestorStateOfType<_HomeShellState>()?._selectTab(1);
+  }
+
   const HomeShell({
     super.key,
     required this.userId,
@@ -95,60 +98,34 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
         ),
-        if (usesCupertino(context))
-          CupertinoTabBar(
-            currentIndex: _index,
-            onTap: _selectTab,
-            items: [
-              const BottomNavigationBarItem(
-                icon: Icon(CupertinoIcons.house),
-                activeIcon: Icon(CupertinoIcons.house_fill),
-                label: 'Start',
-              ),
-              const BottomNavigationBarItem(
-                icon: Icon(CupertinoIcons.map),
-                activeIcon: Icon(CupertinoIcons.map_fill),
-                label: 'Karte',
-              ),
-              BottomNavigationBarItem(
-                icon: UnreadBadge(
-                  count: unread,
-                  child: Icon(
-                    _index == 2
-                        ? CupertinoIcons.chat_bubble_fill
-                        : CupertinoIcons.chat_bubble,
-                  ),
+        const Divider(height: 1),
+        NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: _selectTab,
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Start',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.map_outlined),
+              selectedIcon: Icon(Icons.map_rounded),
+              label: 'Karte',
+            ),
+            NavigationDestination(
+              icon: UnreadBadge(
+                count: unread,
+                child: Icon(
+                  _index == 2
+                      ? Icons.chat_bubble_rounded
+                      : Icons.chat_bubble_outline,
                 ),
-                label: 'Chats',
               ),
-            ],
-          )
-        else
-          NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: _selectTab,
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Start',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: 'Karte',
-              ),
-              NavigationDestination(
-                icon: UnreadBadge(
-                  count: unread,
-                  child: Icon(
-                    _index == 2 ? Icons.chat_bubble : Icons.chat_bubble_outline,
-                  ),
-                ),
-                label: 'Chats',
-              ),
-            ],
-          ),
+              label: 'Chats',
+            ),
+          ],
+        ),
       ],
     );
   }

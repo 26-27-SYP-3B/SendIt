@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/sendit_theme.dart';
 import 'driver_profile.dart';
 
 /// Saves a profile and reports whether saving succeeded.
@@ -49,7 +50,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
       _saving = true;
       _failed = false;
     });
-    final saved = await widget.onSave(profile);
+    final bool saved;
+    try {
+      saved = await widget.onSave(profile);
+    } catch (error) {
+      debugPrint('Profile save failed: $error');
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _failed = true;
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     if (saved) {
       Navigator.of(context).pop(profile);
@@ -75,81 +88,113 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
         ),
         body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              TextField(
-                key: const Key('profile-name'),
-                controller: _name,
-                enabled: !_saving,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('profile-location'),
-                controller: _location,
-                enabled: !_saving,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Wohnort',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('profile-bio'),
-                controller: _bio,
-                enabled: !_saving,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: DriverProfile.maxBioLength,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Kurzbeschreibung',
-                  hintText: 'Erzähl anderen kurz, wer du bist.',
-                  alignLabelWithHint: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              if (_failed) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Das Profil konnte nicht gespeichert werden. '
-                  'Bitte versuche es erneut.',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-              const SizedBox(height: 24),
-              Row(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: SendItSpace.maxWidth),
+              child: ListView(
+                padding: const EdgeInsets.all(SendItSpace.l),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _saving ? null : _cancel,
-                      child: const Text('Abbrechen'),
+                  TextField(
+                    key: const Key('profile-name'),
+                    controller: _name,
+                    enabled: !_saving,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Name'),
+                  ),
+                  const SizedBox(height: SendItSpace.l),
+                  TextField(
+                    key: const Key('profile-location'),
+                    controller: _location,
+                    enabled: !_saving,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Wohnort'),
+                  ),
+                  const SizedBox(height: SendItSpace.l),
+                  TextField(
+                    key: const Key('profile-bio'),
+                    controller: _bio,
+                    enabled: !_saving,
+                    minLines: 3,
+                    maxLines: 6,
+                    maxLength: DriverProfile.maxBioLength,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Kurzbeschreibung',
+                      hintText: 'Erzähl anderen kurz, wer du bist.',
+                      alignLabelWithHint: true,
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _saving ? null : _save,
-                      child: _saving
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Speichern'),
+                  if (_failed) ...[
+                    const SizedBox(height: 8),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Das Profil konnte nicht gespeichert werden. '
+                        'Bitte versuche es erneut.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
                     ),
+                  ],
+                  const SizedBox(height: 24),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cancel = OutlinedButton(
+                        onPressed: _saving ? null : _cancel,
+                        child: const Text('Abbrechen'),
+                      );
+                      final save = FilledButton(
+                        onPressed: _saving ? null : _save,
+                        child: _saving
+                            ? Semantics(
+                                liveRegion: true,
+                                child: Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: SendItSpace.s,
+                                  children: [
+                                    const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                    const Text('Wird gespeichert…'),
+                                  ],
+                                ),
+                              )
+                            : const Text('Speichern'),
+                      );
+                      final fontSize = MediaQuery.textScalerOf(context)
+                          .scale(15);
+                      if (constraints.maxWidth < fontSize * 16) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            save,
+                            const SizedBox(height: SendItSpace.s),
+                            cancel,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: cancel),
+                          const SizedBox(width: SendItSpace.m),
+                          Expanded(child: save),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

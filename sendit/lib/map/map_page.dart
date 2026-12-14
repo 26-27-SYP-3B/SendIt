@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../rides/services/ride_storage.dart';
 import '../rides/services/ride_draft_storage.dart';
 import '../rides/widgets/ride_history_page.dart';
 import '../rides/widgets/ride_recording_panel.dart';
+import '../theme/sendit_theme.dart';
 import 'map_points_controller.dart';
 import 'models/map_point.dart';
 import 'services/connectivity_service.dart';
@@ -62,6 +64,7 @@ class _MapPageState extends State<MapPage> {
   LatLng? _myLocation;
   RouteResult? _route;
   bool _routeLoading = false;
+  int _pointRevision = 0;
 
   @override
   void initState() {
@@ -106,6 +109,7 @@ class _MapPageState extends State<MapPage> {
     setState(() {
       // Punkte haben sich geändert → alte Route passt nicht mehr.
       _route = null;
+      _pointRevision++;
     });
   }
 
@@ -185,7 +189,7 @@ class _MapPageState extends State<MapPage> {
     );
   }
 
-  Future<void> _onLongPress(TapPosition _, LatLng position) async {
+  Future<void> _addPoint(LatLng position) async {
     final name = await _askForName(title: 'Punkt hinzufügen');
     if (name == null || !mounted) return;
     await _points.add(name, position);
@@ -236,6 +240,16 @@ class _MapPageState extends State<MapPage> {
     }
   }
 
+  Future<void> _findWaypoint() async {
+    final point = await showSearch<MapPoint?>(
+      context: context,
+      delegate: _WaypointSearch(_points.points),
+    );
+    if (mounted && point != null) {
+      _mapController.move(point.position, 14);
+    }
+  }
+
   // --- Route ---------------------------------------------------------------
 
   Future<void> _createRoute() async {
@@ -245,23 +259,41 @@ class _MapPageState extends State<MapPage> {
       return;
     }
 
+    final revision = _pointRevision;
     setState(() => _routeLoading = true);
     try {
       final route = await _routing.route(
         _points.points.map((p) => p.position).toList(),
       );
-      if (!mounted) return;
+      if (!mounted || revision != _pointRevision) return;
       setState(() => _route = route);
       if (route.points.length >= 2) {
-        _mapController.fitCamera(
-          CameraFit.coordinates(
-            coordinates: route.points,
-            padding: const EdgeInsets.fromLTRB(48, 96, 48, 200),
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !identical(_route, route)) return;
+          final size = _mapController.camera.nonRotatedSize;
+          _mapController.fitCamera(
+            CameraFit.coordinates(
+              coordinates: route.points,
+              padding: EdgeInsets.fromLTRB(
+                math.min(48, size.width * .15),
+                math.min(96, size.height * .25),
+                math.min(100, size.width * .28),
+                math.min(40, size.height * .15),
+              ),
+            ),
+          );
+        });
+      }
+    } on RoutingException catch (e) {
+      if (mounted && revision == _pointRevision) {
+        _showSnack(
+          e.message,
+          action: SnackBarAction(
+            label: 'Erneut versuchen',
+            onPressed: _createRoute,
           ),
         );
       }
-    } on RoutingException catch (e) {
-      if (mounted) _showSnack(e.message);
     } finally {
       if (mounted) setState(() => _routeLoading = false);
     }
@@ -287,153 +319,223 @@ class _MapPageState extends State<MapPage> {
     final scheme = Theme.of(context).colorScheme;
     final points = _points.points;
 
-    return Stack(
-      children: [
-        FlutterMap(
-          mapController: _mapController,
-          options: MapOptions(
-            initialCenter: _initialCenter,
-            initialZoom: _initialZoom,
-            minZoom: 3,
-            maxZoom: 19,
-            onLongPress: _onLongPress,
-            interactionOptions: const InteractionOptions(
-              flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-            ),
-          ),
-          children: [
-            TileLayer(
-              key: ValueKey(_tileReloadKey),
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'at.sendit.app',
-              maxNativeZoom: 19,
-              tileProvider: widget.tileProvider,
-              errorTileCallback: _onTileError,
-            ),
-            if (_route != null)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: _route!.points,
-                    strokeWidth: 5,
-                    color: scheme.primary,
-                  ),
-                ],
-              ),
-            MarkerLayer(
-              markers: [
-                for (final (i, p) in points.indexed)
-                  Marker(
-                    point: p.position,
-                    width: 140,
-                    height: 64,
-                    alignment: Alignment.topCenter,
-                    child: _PointMarker(
-                      label: '${i + 1}. ${p.name}',
-                      onTap: () => _onPointTap(p),
-                    ),
-                  ),
-                if (_myLocation != null)
-                  Marker(
-                    point: _myLocation!,
-                    width: 24,
-                    height: 24,
-                    child: const _MyLocationDot(),
-                  ),
-              ],
-            ),
-            RichAttributionWidget(
-              alignment: AttributionAlignment.bottomLeft,
-              attributions: const [
-                TextSourceAttribution('OpenStreetMap-Mitwirkende'),
-              ],
-            ),
-          ],
-        ),
-
-        if (!_online || _tileError)
-          Positioned(
-            top: 8,
-            left: 8,
-            right: 8,
-            child: _ErrorBanner(
-              message: !_online
-                  ? 'Keine Internetverbindung. Die Karte kann nicht geladen '
-                        'werden.'
-                  : 'Kartenteile konnten nicht geladen werden.',
-              onRetry: () async {
-                final online = await _connectivity.isOnline();
-                if (!mounted) return;
-                setState(() {
-                  _online = online;
-                  if (online) _reloadTiles();
-                });
-              },
-            ),
-          ),
-
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 16,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                // Teil der Spalte, damit er nie die Routen-Karte überdeckt.
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FloatingActionButton(
-                    heroTag: 'my_location',
-                    tooltip: 'Mein Standort',
-                    onPressed: _goToMyLocation,
-                    child: const Icon(Icons.my_location),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                RideRecordingPanel(
-                  controller: _rideRecording,
-                  onShowHistory: _showRideHistory,
-                ),
-                const SizedBox(height: 8),
-                if (_route != null) ...[
-                  _RouteInfoCard(
-                    route: _route!,
-                    onClose: () => setState(() => _route = null),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (_points.isLoaded && points.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 8),
-                    child: _Hint(
-                      'Lange auf die Karte drücken, um einen Punkt zu setzen.',
+                FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: _initialCenter,
+                    initialZoom: _initialZoom,
+                    minZoom: 3,
+                    maxZoom: 19,
+                    onLongPress: (_, position) => _addPoint(position),
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                     ),
                   ),
-                FilledButton.icon(
-                  key: const Key('create_route_button'),
-                  onPressed: _points.canCreateRoute && !_routeLoading
-                      ? _createRoute
-                      : null,
-                  icon: _routeLoading
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.alt_route),
-                  label: Text(
-                    _points.canCreateRoute
-                        ? 'Route erstellen'
-                        : 'Route erstellen (mind. 2 Punkte)',
+                  children: [
+                    TileLayer(
+                      key: ValueKey(_tileReloadKey),
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'at.sendit.app',
+                      maxNativeZoom: 19,
+                      tileProvider: widget.tileProvider,
+                      errorTileCallback: _onTileError,
+                      tileBuilder: scheme.brightness == Brightness.dark
+                          ? darkModeTileBuilder
+                          : null,
+                    ),
+                    if (_route != null)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: _route!.points,
+                            strokeWidth: 6,
+                            color: scheme.tertiary,
+                            borderStrokeWidth: 2,
+                            borderColor: Colors.white,
+                          ),
+                        ],
+                      ),
+                    MarkerLayer(
+                      markers: [
+                        for (final (i, p) in points.indexed)
+                          Marker(
+                            point: p.position,
+                            width: 140,
+                            height: 64,
+                            alignment: Alignment.topCenter,
+                            child: _PointMarker(
+                              label: '${i + 1}. ${p.name}',
+                              isStart: points.length > 1 && i == 0,
+                              onTap: () => _onPointTap(p),
+                            ),
+                          ),
+                        if (_myLocation != null)
+                          Marker(
+                            point: _myLocation!,
+                            width: 24,
+                            height: 24,
+                            child: const _MyLocationDot(),
+                          ),
+                      ],
+                    ),
+                    RichAttributionWidget(
+                      alignment: AttributionAlignment.bottomLeft,
+                      attributions: const [
+                        TextSourceAttribution('OpenStreetMap-Mitwirkende'),
+                      ],
+                    ),
+                  ],
+                ),
+                if (points.isNotEmpty)
+                  Positioned(
+                    top: SendItSpace.m,
+                    left: SendItSpace.m,
+                    right: SendItSpace.m,
+                    child: OutlinedButton.icon(
+                      onPressed: _findWaypoint,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: scheme.surfaceContainerLowest,
+                        shape: const StadiumBorder(),
+                      ),
+                      icon: const Icon(Icons.search_rounded),
+                      label: const Text('Wegpunkt suchen'),
+                    ),
+                  ),
+                Positioned(
+                  bottom: SendItSpace.l,
+                  right: SendItSpace.m,
+                  child: Column(
+                    children: [
+                      FloatingActionButton(
+                        heroTag: 'my_location',
+                        tooltip: 'Mein Standort',
+                        onPressed: _goToMyLocation,
+                        child: const Icon(Icons.my_location_rounded),
+                      ),
+                      const SizedBox(height: SendItSpace.s),
+                      FloatingActionButton(
+                        heroTag: 'map_center_point',
+                        tooltip: 'Punkt in der Kartenmitte setzen',
+                        onPressed: () =>
+                            _addPoint(_mapController.camera.center),
+                        backgroundColor: scheme.surfaceContainerLowest,
+                        foregroundColor: scheme.onSurface,
+                        child: const Icon(Icons.add_location_alt_outlined),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ),
-      ],
+          Material(
+            color: scheme.surfaceContainerLowest,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * .54,
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.fromLTRB(
+                  SendItSpace.l,
+                  SendItSpace.s,
+                  SendItSpace.l,
+                  SendItSpace.m,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: SendItSpace.maxWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: scheme.outline,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const SizedBox(width: 36, height: 4),
+                          ),
+                        ),
+                        const SizedBox(height: SendItSpace.s),
+                        if (!_online || _tileError) ...[
+                          _ErrorBanner(
+                            message: !_online
+                                ? 'Keine Internetverbindung. Die Karte kann nicht geladen werden.'
+                                : 'Kartenteile konnten nicht geladen werden.',
+                            onRetry: () async {
+                              final online = await _connectivity.isOnline();
+                              if (!mounted) return;
+                              setState(() {
+                                _online = online;
+                                if (online) _reloadTiles();
+                              });
+                            },
+                          ),
+                          const SizedBox(height: SendItSpace.s),
+                        ],
+                        if (_route case final route?)
+                          _RouteInfoCard(
+                            route: route,
+                            onClose: () => setState(() => _route = null),
+                          )
+                        else if (_points.isLoaded && !_points.canCreateRoute)
+                          _Hint(
+                            points.isEmpty
+                                ? 'Lange auf die Karte drücken, um einen Punkt zu setzen.'
+                                : 'Setze einen zweiten Punkt, um eine Route zu erstellen.',
+                          ),
+                        if (_route != null || !_points.canCreateRoute)
+                          const SizedBox(height: SendItSpace.s),
+                        FilledButton.icon(
+                          key: const Key('create_route_button'),
+                          onPressed: _points.canCreateRoute && !_routeLoading
+                              ? _createRoute
+                              : null,
+                          icon: _routeLoading
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.alt_route_rounded),
+                          label: Semantics(
+                            liveRegion: _routeLoading,
+                            child: Text(
+                              _routeLoading
+                                  ? 'Route wird berechnet…'
+                                  : 'Route erstellen',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: SendItSpace.s),
+                        RideRecordingPanel(
+                          controller: _rideRecording,
+                          onShowHistory: _showRideHistory,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -457,22 +559,33 @@ class _NameDialogState extends State<_NameDialog> {
     super.dispose();
   }
 
+  bool _showError = false;
+
   void _submit() {
     final name = _controller.text.trim();
-    if (name.isNotEmpty) Navigator.of(context).pop(name);
+    if (name.isNotEmpty) {
+      Navigator.of(context).pop(name);
+    } else {
+      setState(() => _showError = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text(widget.title),
       content: TextField(
         controller: _controller,
         autofocus: true,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(
+        onChanged: (_) {
+          if (_showError) setState(() => _showError = false);
+        },
+        decoration: InputDecoration(
           labelText: 'Name',
           hintText: 'z. B. Lager Linz',
+          errorText: _showError ? 'Gib einen Namen für den Punkt ein.' : null,
         ),
         onSubmitted: (_) => _submit(),
       ),
@@ -488,37 +601,70 @@ class _NameDialogState extends State<_NameDialog> {
 }
 
 class _PointMarker extends StatelessWidget {
-  const _PointMarker({required this.label, required this.onTap});
+  const _PointMarker({
+    required this.label,
+    required this.onTap,
+    required this.isStart,
+  });
 
   final String label;
   final VoidCallback onTap;
+  final bool isStart;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      label: 'Wegpunkt $label bearbeiten',
       onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(6),
-              boxShadow: const [
-                BoxShadow(blurRadius: 2, color: Colors.black26),
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(maxWidth: 136),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ),
+                if (isStart)
+                  Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: scheme.tertiary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  )
+                else
+                  Icon(
+                    Icons.location_on_rounded,
+                    color: scheme.primary,
+                    size: 36,
+                  ),
               ],
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
           ),
-          Icon(Icons.location_on, color: scheme.error, size: 36),
-        ],
+        ),
       ),
     );
   }
@@ -531,7 +677,7 @@ class _MyLocationDot extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.blue,
+        color: Theme.of(context).colorScheme.tertiary,
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white, width: 3),
         boxShadow: const [BoxShadow(blurRadius: 4, color: Colors.black38)],
@@ -549,24 +695,37 @@ class _ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.errorContainer,
-      borderRadius: BorderRadius.circular(12),
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-        child: Row(
-          children: [
-            Icon(Icons.wifi_off, color: scheme.onErrorContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(color: scheme.onErrorContainer),
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.wifi_off_rounded, color: scheme.onErrorContainer),
+                  const SizedBox(width: SendItSpace.s),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: TextStyle(color: scheme.onErrorContainer),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            TextButton(onPressed: onRetry, child: const Text('Erneut')),
-          ],
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: onRetry,
+                  child: const Text('Erneut versuchen'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -582,27 +741,27 @@ class _RouteInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-        child: Row(
-          children: [
-            const Icon(Icons.straighten),
-            const SizedBox(width: 8),
-            Text(route.formattedDistance, style: text.titleMedium),
-            const SizedBox(width: 24),
-            const Icon(Icons.schedule),
-            const SizedBox(width: 8),
-            Text('ca. ${route.formattedDuration}', style: text.titleMedium),
-            const Spacer(),
-            IconButton(
-              tooltip: 'Route ausblenden',
-              onPressed: onClose,
-              icon: const Icon(Icons.close),
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: SendItSpace.l,
+              runSpacing: SendItSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(route.formattedDistance, style: text.displaySmall),
+                Text('ca. ${route.formattedDuration}', style: text.titleMedium),
+              ],
             ),
-          ],
-        ),
+          ),
+          IconButton(
+            tooltip: 'Route ausblenden',
+            onPressed: onClose,
+            icon: const Icon(Icons.close),
+          ),
+        ],
       ),
     );
   }
@@ -615,14 +774,53 @@ class _Hint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Text(text, textAlign: TextAlign.center),
+    return Text(text, style: Theme.of(context).textTheme.bodyMedium);
+  }
+}
+
+class _WaypointSearch extends SearchDelegate<MapPoint?> {
+  _WaypointSearch(this.points) : super(searchFieldLabel: 'Wegpunkt suchen');
+
+  final List<MapPoint> points;
+
+  @override
+  List<Widget> buildActions(BuildContext context) => [
+    if (query.isNotEmpty)
+      IconButton(
+        tooltip: 'Suchtext löschen',
+        onPressed: () => query = '',
+        icon: const Icon(Icons.clear),
       ),
+  ];
+
+  @override
+  Widget buildLeading(BuildContext context) =>
+      BackButton(onPressed: () => close(context, null));
+
+  @override
+  Widget buildResults(BuildContext context) => _matches(context);
+
+  @override
+  Widget buildSuggestions(BuildContext context) => _matches(context);
+
+  Widget _matches(BuildContext context) {
+    final filter = query.trim().toLowerCase();
+    final matches = points
+        .where((point) => point.name.toLowerCase().contains(filter))
+        .toList();
+    if (matches.isEmpty) {
+      return const Center(child: Text('Kein Wegpunkt gefunden'));
+    }
+    return ListView.builder(
+      itemCount: matches.length,
+      itemBuilder: (context, index) {
+        final point = matches[index];
+        return ListTile(
+          leading: const Icon(Icons.location_on_outlined),
+          title: Text(point.name),
+          onTap: () => close(context, point),
+        );
+      },
     );
   }
 }

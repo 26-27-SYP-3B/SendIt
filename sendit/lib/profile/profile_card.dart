@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/sendit_theme.dart';
 import 'driver_profile.dart';
 import 'edit_profile_page.dart';
 
@@ -16,12 +17,16 @@ class ProfileCard extends StatelessWidget {
   final SaveDriverProfile onSave;
   final Widget? friends;
 
-  Future<void> _edit(BuildContext context) {
-    return Navigator.of(context).push<DriverProfile>(
+  Future<void> _edit(BuildContext context) async {
+    final saved = await Navigator.of(context).push<DriverProfile>(
       MaterialPageRoute(
         builder: (_) => EditProfilePage(initial: profile, onSave: onSave),
       ),
     );
+    if (context.mounted && saved != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Profil gespeichert')));
+    }
   }
 
   @override
@@ -30,25 +35,32 @@ class ProfileCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(SendItSpace.l),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Mein Profil', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 16),
+            Semantics(
+              header: true,
+              child: Text('Mein Profil', style: theme.textTheme.titleMedium),
+            ),
+            const SizedBox(height: SendItSpace.l),
             _ProfileField(label: 'Name', value: profile.name),
             _ProfileField(label: 'Wohnort', value: profile.location),
             _ProfileField(label: 'Kurzbeschreibung', value: profile.bio),
-            const SizedBox(height: 8),
+            const SizedBox(height: SendItSpace.s),
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.tonalIcon(
                 onPressed: () => _edit(context),
-                icon: const Icon(Icons.edit),
+                icon: const Icon(Icons.edit_outlined),
                 label: const Text('Profil bearbeiten'),
               ),
             ),
-            if (friends case final Widget section) section,
+            if (friends case final Widget section) ...[
+              const SizedBox(height: SendItSpace.m),
+              const Divider(),
+              section,
+            ],
           ],
         ),
       ),
@@ -72,7 +84,12 @@ class _ProfileField extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: theme.textTheme.labelMedium),
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 2),
           Text(
             isEmpty ? 'Noch nicht angegeben' : value,

@@ -8,7 +8,6 @@ import 'package:clerk_flutter/src/widgets/ui/clerk_vertical_card.dart';
 import 'package:clerk_flutter/src/widgets/ui/closeable.dart';
 import 'package:clerk_flutter/src/widgets/ui/common.dart';
 import 'package:clerk_flutter/src/widgets/ui/or_divider.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 enum _AuthState {
@@ -32,7 +31,10 @@ enum _AuthState {
 @immutable
 class ClerkAuthentication extends StatefulWidget {
   /// Constructs a new [ClerkAuthentication].
-  const ClerkAuthentication({super.key});
+  const ClerkAuthentication({super.key, this.branding});
+
+  /// Optional branding displayed above the sign-in or registration title.
+  final Widget? branding;
 
   @override
   State<ClerkAuthentication> createState() => _ClerkAuthenticationState();
@@ -65,16 +67,37 @@ class _ClerkAuthenticationState extends State<ClerkAuthentication>
       topPortion: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ClerkPanelHeader(
-            title: _state.isSigningIn
-                ? localizations.signInTo(display.applicationName)
-                : localizations.signUpTo(display.applicationName),
-            subtitle: _state.isSigningIn
-                ? localizations.welcomeBackPleaseSignInToContinue
-                : localizations.welcomePleaseFillInTheDetailsToGetStarted,
-          ),
+          if (widget.branding case final branding?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+              child: Column(
+                children: [
+                  branding,
+                  verticalMargin12,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      _state.isSigningIn
+                          ? localizations.signIn
+                          : localizations.signUp,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ClerkPanelHeader(
+              title: _state.isSigningIn
+                  ? localizations.signInTo(display.applicationName)
+                  : localizations.signUpTo(display.applicationName),
+              subtitle: _state.isSigningIn
+                  ? localizations.welcomeBackPleaseSignInToContinue
+                  : localizations.welcomePleaseFillInTheDetailsToGetStarted,
+            ),
           Padding(
-            padding: horizontalPadding32,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
                 if (authState.env.hasOauthStrategies) ...[
@@ -130,28 +153,26 @@ class _BottomPortion extends StatelessWidget {
       children: [
         verticalMargin12,
         Padding(
-          padding: horizontalPadding32,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: state.isSigningIn
-                      ? localizations.dontHaveAnAccount
-                      : localizations.alreadyHaveAnAccount,
-                  style: themeExtension.styles.subheading,
-                ),
-                const WidgetSpan(child: SizedBox(width: 6)),
-                TextSpan(
-                  text: state.isSigningIn
-                      ? localizations.signUp
-                      : localizations.signIn,
-                  style: themeExtension.styles.subheading
-                      .copyWith(color: themeExtension.colors.accent),
-                  recognizer: TapGestureRecognizer()..onTap = onChange,
-                ),
-              ],
-            ),
-            textAlign: TextAlign.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              Text(
+                state.isSigningIn
+                    ? localizations.dontHaveAnAccount
+                    : localizations.alreadyHaveAnAccount,
+                style: themeExtension.styles.subheading,
+                textAlign: TextAlign.center,
+              ),
+              TextButton(
+                onPressed: onChange,
+                child: Text(state.isSigningIn
+                    ? localizations.signUp
+                    : localizations.signIn),
+              ),
+            ],
           ),
         ),
         verticalMargin12,

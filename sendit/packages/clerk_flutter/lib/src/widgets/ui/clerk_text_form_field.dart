@@ -1,8 +1,4 @@
-import 'dart:async';
-
 import 'package:clerk_flutter/src/widgets/control/clerk_auth.dart';
-import 'package:clerk_flutter/src/widgets/ui/common.dart';
-import 'package:clerk_flutter/src/widgets/ui/input_label.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -74,17 +70,13 @@ class ClerkTextFormField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      // crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        InputLabel(
-          label: label,
-          isRequired: isMissing,
-          isOptional: isOptional,
-          trailing: trailing,
-        ),
-        verticalMargin4,
         _TextField(
+          label: label,
+          isOptional: isOptional == true,
+          isMissing: isMissing,
           obscureText: obscureText,
           onChanged: onChanged,
           onSubmit: onSubmit,
@@ -96,6 +88,11 @@ class ClerkTextFormField extends StatelessWidget {
           inputFormatter: inputFormatter,
           hint: hint,
         ),
+        if (trailing case final trailing?)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: trailing,
+          ),
       ],
     );
   }
@@ -103,6 +100,9 @@ class ClerkTextFormField extends StatelessWidget {
 
 class _TextField extends StatefulWidget {
   const _TextField({
+    this.label,
+    required this.isOptional,
+    required this.isMissing,
     required this.obscureText,
     required this.onChanged,
     required this.onSubmit,
@@ -117,6 +117,9 @@ class _TextField extends StatefulWidget {
 
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmit;
+  final String? label;
+  final bool isOptional;
+  final bool isMissing;
   final bool? obscureText;
   final bool autofocus;
   final FocusNode? focusNode;
@@ -137,7 +140,6 @@ class _TextField extends StatefulWidget {
 
 class _TextFieldState extends State<_TextField> {
   late bool _obscure = widget.obscureText ?? false;
-  bool _valid = true;
 
   @override
   void didUpdateWidget(covariant _TextField oldWidget) {
@@ -149,62 +151,48 @@ class _TextFieldState extends State<_TextField> {
 
   @override
   Widget build(BuildContext context) {
-    final themeExtension = ClerkAuth.themeExtensionOf(context);
+    final localizations = ClerkAuth.localizationsOf(context);
+    final german = Localizations.localeOf(context).languageCode == 'de';
+    final label = widget.label;
     return TextFormField(
       initialValue: widget.initial,
       autofocus: widget.autofocus,
       focusNode: widget.focusNode,
-      style: themeExtension.styles.inputText.copyWith(
-        color:
-            _valid ? themeExtension.colors.text : themeExtension.colors.error,
-      ),
       onChanged: widget.onChanged,
       onFieldSubmitted: widget.onSubmit,
       obscureText: _obscure,
-      obscuringCharacter: '\u25CF' /* Unicode: Black Circle */,
-      validator: (text) {
-        if (widget.validator?.call(text) case bool valid when valid != _valid) {
-          scheduleMicrotask(() => setState(() => _valid = valid));
-        }
-        return null;
-      },
+      autocorrect: widget.obscureText == null,
+      validator: (text) => widget.validator?.call(text) == false
+          ? (german ? 'Prüfe deine Eingabe.' : 'Check your entry.')
+          : null,
       inputFormatters: widget.inputFormatters,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       decoration: InputDecoration(
-        isCollapsed: true,
+        labelText: label != null && widget.isOptional
+            ? '$label ${localizations.optional}'
+            : label,
         hintText: widget.hint,
-        hintStyle: themeExtension.styles.inputText,
-        border: outlineInputBorder(context),
-        enabledBorder: outlineInputBorder(context),
-        focusedBorder: outlineInputBorder(context),
-        contentPadding: allPadding8,
-        errorStyle: const TextStyle(fontSize: 0),
-        suffixIconConstraints: const BoxConstraints(maxHeight: 16),
-        suffixIcon: _obscureTextIcon(),
+        errorText: widget.isMissing
+            ? (german ? 'Fülle dieses Feld aus.' : 'Fill in this field.')
+            : null,
+        suffixIcon: widget.obscureText == null
+            ? null
+            : IconButton(
+                tooltip: _obscure
+                    ? (german ? 'Passwort anzeigen' : 'Show password')
+                    : (german ? 'Passwort ausblenden' : 'Hide password'),
+                onPressed: () {
+                  if (widget.onObscure case final toggle?) {
+                    toggle();
+                  } else {
+                    setState(() => _obscure = !_obscure);
+                  }
+                },
+                icon: Icon(_obscure
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined),
+              ),
       ),
     );
-  }
-
-  Widget? _obscureTextIcon() {
-    if (widget.obscureText is bool) {
-      return Padding(
-        padding: rightPadding8,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (widget.onObscure case VoidCallback onObscure) {
-              onObscure();
-            } else {
-              setState(() => _obscure = !_obscure);
-            }
-          },
-          child: Icon(
-            _obscure ? Icons.visibility : Icons.visibility_off,
-            size: 16,
-          ),
-        ),
-      );
-    }
-    return null;
   }
 }

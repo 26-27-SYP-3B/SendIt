@@ -133,17 +133,6 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
-                if (state != RideRecordingState.idle) ...[
-                  Text(
-                    '${(controller.distanceMeters / 1000).toStringAsFixed(2)} km',
-                    key: const Key('ride_distance'),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    _formatDuration(controller.duration),
-                    key: const Key('ride_duration'),
-                  ),
-                ],
                 IconButton(
                   tooltip: 'Gespeicherte Fahrten',
                   onPressed: controller.isStopping
@@ -153,6 +142,21 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                 ),
               ],
             ),
+            if (state != RideRecordingState.idle)
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    '${(controller.distanceMeters / 1000).toStringAsFixed(2)} km',
+                    key: const Key('ride_distance'),
+                  ),
+                  Text(
+                    _formatDuration(controller.duration),
+                    key: const Key('ride_duration'),
+                  ),
+                ],
+              ),
             if (controller.errorMessage != null) ...[
               const SizedBox(height: 8),
               Text(
@@ -197,7 +201,7 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
             ],
             const SizedBox(height: 8),
             if (state == RideRecordingState.idle)
-              FilledButton.icon(
+              FilledButton.tonalIcon(
                 key: const Key('start_ride_button'),
                 onPressed: controller.isBusy || controller.needsRestore
                     ? null
@@ -205,52 +209,37 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Aufzeichnung starten'),
               )
-            else if (state == RideRecordingState.recording)
-              Row(
+            else
+              OverflowBar(
+                spacing: 8,
+                overflowSpacing: 8,
+                alignment: MainAxisAlignment.end,
+                overflowAlignment: OverflowBarAlignment.end,
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
+                  if (state == RideRecordingState.recording)
+                    OutlinedButton.icon(
                       key: const Key('pause_ride_button'),
                       onPressed: controller.pause,
                       icon: const Icon(Icons.pause),
                       label: const Text('Pause'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      key: const Key('stop_ride_button'),
-                      onPressed: _stop,
-                      icon: const Icon(Icons.stop),
-                      label: const Text('Beenden'),
-                    ),
-                  ),
-                ],
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
+                    )
+                  else
+                    OutlinedButton.icon(
                       key: const Key('resume_ride_button'),
                       onPressed: controller.isBusy ? null : controller.resume,
                       icon: const Icon(Icons.play_arrow),
                       label: const Text('Fortsetzen'),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      key: const Key('stop_ride_button'),
-                      onPressed: controller.isBusy ? null : _stop,
-                      icon: const Icon(Icons.stop),
-                      label: Text(
-                        controller.isStopping
-                            ? 'Speichert …'
-                            : controller.recovered
-                            ? 'Speichern'
-                            : 'Beenden',
-                      ),
+                  FilledButton.tonalIcon(
+                    key: const Key('stop_ride_button'),
+                    onPressed: controller.isBusy ? null : _stop,
+                    icon: const Icon(Icons.stop),
+                    label: Text(
+                      controller.isStopping
+                          ? 'Speichert …'
+                          : controller.recovered
+                          ? 'Speichern'
+                          : 'Beenden',
                     ),
                   ),
                 ],

@@ -10,6 +10,8 @@ import '../social/friends.dart';
 import '../social/social_api.dart';
 import '../social/social_controller.dart';
 import '../social/social_widgets.dart';
+import '../theme/appearance_scope.dart';
+import '../theme/sendit_theme.dart';
 import 'oauth_completion.dart';
 
 class AuthGate extends StatelessWidget {
@@ -18,7 +20,6 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('SendIt')),
       body: SafeArea(
         child: ClerkErrorListener(
           child: ClerkAuthBuilder(
@@ -65,11 +66,20 @@ class AuthGate extends StatelessWidget {
               }
 
               return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(SendItSpace.l),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 child: Center(
-                  child: OAuthCompletion(
-                    auth: auth,
-                    child: const ClerkAuthentication(),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: SendItSpace.maxWidth,
+                    ),
+                    child: OAuthCompletion(
+                      auth: auth,
+                      child: const ClerkAuthentication(
+                        branding: _SendItBrand(),
+                      ),
+                    ),
                   ),
                 ),
               );
@@ -79,6 +89,68 @@ class AuthGate extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SendItBrand extends StatelessWidget {
+  const _SendItBrand();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        ExcludeSemantics(
+          child: CustomPaint(
+            size: const Size(54, 32),
+            painter: _RoadMark(
+              theme.colorScheme.primary,
+              theme.colorScheme.onPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(height: SendItSpace.s),
+        Text('SendIt', style: theme.textTheme.displaySmall),
+      ],
+    );
+  }
+}
+
+class _RoadMark extends CustomPainter {
+  const _RoadMark(this.road, this.line);
+
+  final Color road;
+  final Color line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * .08, size.height * .87)
+      ..cubicTo(
+        size.width * .36,
+        size.height * .87,
+        size.width * .4,
+        size.height * .13,
+        size.width * .92,
+        size.height * .13,
+      );
+    final paint = Paint()
+      ..color = road
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, paint);
+    paint
+      ..color = line
+      ..strokeWidth = 1.2;
+    final metric = path.computeMetrics().first;
+    for (double offset = 0; offset < metric.length; offset += 7) {
+      canvas.drawPath(metric.extractPath(offset, offset + 3), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RoadMark oldDelegate) =>
+      road != oldDelegate.road || line != oldDelegate.line;
 }
 
 class _SignedInView extends StatelessWidget {
@@ -91,27 +163,50 @@ class _SignedInView extends StatelessWidget {
     final auth = ClerkAuth.of(context);
     final user = auth.user!;
     final rideSession = RideSessionScope.of(context);
+    final profile = DriverProfile.fromUser(user);
+    final name = profile.name.trim().split(RegExp(r'\s+')).first;
+    final theme = Theme.of(context);
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClerkUserButton(onSessionChange: rideSession.run),
-            const SizedBox(height: 24),
-            Text(
-              'Willkommen bei SendIt!',
-              style: Theme.of(context).textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(user.email ?? user.name, textAlign: TextAlign.center),
-            const SizedBox(height: 24),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: ProfileCard(
-                profile: DriverProfile.fromUser(user),
+    Future<void> openSettings() => Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => SettingsView(rideSession: rideSession)),
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(SendItSpace.l),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: SendItSpace.maxWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        name.isEmpty ? 'Servus!' : 'Servus, $name',
+                        style: theme.textTheme.displaySmall,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: SendItSpace.s),
+                  IconButton(
+                    tooltip: 'Konto verwalten',
+                    onPressed: () => _openAccount(context, rideSession),
+                    icon: const Icon(Icons.account_circle_outlined),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SendItSpace.xl),
+              FilledButton.icon(
+                onPressed: () => HomeShell.openMap(context),
+                icon: const Icon(Icons.alt_route_rounded),
+                label: const Text('Route planen'),
+              ),
+              const SizedBox(height: SendItSpace.l),
+              ProfileCard(
+                profile: profile,
                 onSave: (profile) => saveDriverProfile(auth, profile),
                 friends: social == null
                     ? const SocialStatus(
@@ -119,25 +214,39 @@ class _SignedInView extends StatelessWidget {
                       )
                     : FriendsInProfile(social: social!),
               ),
-            ),
-            const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) =>
-                        SettingsView(rideSession: rideSession),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.settings),
-              label: const Text('Einstellungen'),
-            ),
-          ],
+              const SizedBox(height: SendItSpace.m),
+              OutlinedButton.icon(
+                onPressed: openSettings,
+                icon: const Icon(Icons.settings_outlined),
+                label: const Text('Einstellungen'),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+void _openAccount(BuildContext context, RideSessionGuard rideSession) {
+  showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(SendItSpace.l),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: SendItSpace.maxWidth),
+            child: ClerkUserButton(onSessionChange: rideSession.run),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class SettingsView extends StatefulWidget {
@@ -192,32 +301,77 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   Widget build(BuildContext context) {
+    final mode = AppearanceScope.maybeOf(context);
+    final email = ClerkAuth.of(context, listen: false).user?.email;
     return Scaffold(
       appBar: AppBar(title: const Text('Einstellungen')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            const ListTile(
-              leading: Icon(Icons.person),
-              title: Text('Konto'),
-              subtitle: Text('Kontoeinstellungen'),
-            ),
-            const Divider(),
-            const Spacer(),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _isSigningOut ? null : _signOut,
-                icon: const Icon(Icons.logout),
-                label: Text(_isSigningOut ? 'Abmelden...' : 'Abmelden'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.red,
-                  foregroundColor: Colors.white,
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: SendItSpace.maxWidth),
+            child: ListView(
+              padding: const EdgeInsets.all(SendItSpace.l),
+              children: [
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.person_outline_rounded),
+                    title: Text(
+                      'Konto',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    subtitle: email == null ? null : Text(email),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _openAccount(context, widget.rideSession),
+                  ),
                 ),
-              ),
+                if (mode != null) ...[
+                  const SizedBox(height: SendItSpace.xl),
+                  Text(
+                    'Darstellung',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: SendItSpace.s),
+                  ValueListenableBuilder(
+                    valueListenable: mode,
+                    builder: (context, selected, _) => Card(
+                      child: RadioGroup<ThemeMode>(
+                        groupValue: selected,
+                        onChanged: (value) {
+                          if (value != null) mode.value = value;
+                        },
+                        child: const Column(
+                          children: [
+                            RadioListTile(
+                              value: ThemeMode.light,
+                              title: Text('Hell'),
+                            ),
+                            Divider(height: 1),
+                            RadioListTile(
+                              value: ThemeMode.dark,
+                              title: Text('Dunkel'),
+                            ),
+                            Divider(height: 1),
+                            RadioListTile(
+                              value: ThemeMode.system,
+                              title: Text('System'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: SendItSpace.xl),
+                FilledButton.icon(
+                  onPressed: _isSigningOut ? null : _signOut,
+                  icon: const Icon(Icons.logout_rounded),
+                  label: Text(_isSigningOut ? 'Abmelden...' : 'Abmelden'),
+                  style: destructiveButtonStyle(context),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

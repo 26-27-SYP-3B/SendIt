@@ -9,7 +9,6 @@ import 'package:clerk_flutter/src/widgets/authentication/clerk_forgotten_passwor
 import 'package:clerk_flutter/src/widgets/ui/clerk_code_input.dart';
 import 'package:clerk_flutter/src/widgets/ui/clerk_control_buttons.dart';
 import 'package:clerk_flutter/src/widgets/ui/clerk_identifier_input.dart';
-import 'package:clerk_flutter/src/widgets/ui/clerk_material_button.dart';
 import 'package:clerk_flutter/src/widgets/ui/clerk_text_form_field.dart';
 import 'package:clerk_flutter/src/widgets/ui/closeable.dart';
 import 'package:clerk_flutter/src/widgets/ui/common.dart';
@@ -46,7 +45,7 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
   void _onError(clerk.ClerkError _) {
     setState(() {
       _password = _code = '';
-      _strategy = clerk.Strategy.unknown;
+      if (!_strategy.requiresCode) _strategy = clerk.Strategy.unknown;
     });
   }
 
@@ -171,9 +170,9 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
   }
 
   Future<bool> _submitCode(String code, ClerkAuthState authState) async {
+    final previous = authState.signIn?.status;
     await _continue(authState, code: code);
-    _strategy = clerk.Strategy.unknown;
-    return false;
+    return authState.isSignedIn || authState.signIn?.status != previous;
   }
 
   @override
@@ -317,6 +316,9 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
         // Buttons
         ClerkControlButtons(
           onContinue: _needsCont(signIn) ? () => _continue(authState) : null,
+          continueLabel: showIdentifierInput || _strategy.isPassword
+              ? l10ns.signIn
+              : l10ns.cont,
           onBack: _needsBack(signIn) ? () => _reset(authState) : null,
         ),
 
@@ -446,15 +448,7 @@ class _CodeInput extends StatelessWidget {
           ),
           Padding(
             padding: topPadding8,
-            child: SizedBox(
-              width: 80,
-              height: 20,
-              child: ClerkMaterialButton(
-                style: ClerkMaterialButtonStyle.light,
-                onPressed: onResend,
-                label: Text(l10ns.resend),
-              ),
-            ),
+            child: TextButton(onPressed: onResend, child: Text(l10ns.resend)),
           ),
         ],
       ),
@@ -483,7 +477,6 @@ class _FactorList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authState = ClerkAuth.of(context, listen: false);
-    final themeExtension = ClerkAuth.themeExtensionOf(context);
     final l10ns = authState.localizationsOf(context);
     final hasPassword = factors.any((f) => f.strategy.isPassword);
     final otherFactors = factors.where(StrategyButton.supports).toList();
@@ -503,13 +496,9 @@ class _FactorList extends StatelessWidget {
               onChanged: onPasswordChanged,
               onSubmit: (_) => onSubmit(clerk.Strategy.password),
               trailing: canResetPassword
-                  ? GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _openPasswordResetFlow(context),
-                      child: Text(
-                        l10ns.forgottenPassword,
-                        style: themeExtension.styles.clickableText,
-                      ),
+                  ? TextButton(
+                      onPressed: () => _openPasswordResetFlow(context),
+                      child: Text(l10ns.forgottenPassword),
                     )
                   : null,
             ),
