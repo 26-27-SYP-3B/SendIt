@@ -8,7 +8,6 @@ import 'package:clerk_flutter/src/widgets/ui/clerk_vertical_card.dart';
 import 'package:clerk_flutter/src/widgets/ui/closeable.dart';
 import 'package:clerk_flutter/src/widgets/ui/common.dart';
 import 'package:clerk_flutter/src/widgets/ui/or_divider.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 enum _AuthState {
@@ -32,7 +31,10 @@ enum _AuthState {
 @immutable
 class ClerkAuthentication extends StatefulWidget {
   /// Constructs a new [ClerkAuthentication].
-  const ClerkAuthentication({super.key});
+  const ClerkAuthentication({super.key, this.branding});
+
+  /// Optional branding displayed above the sign-in or registration title.
+  final Widget? branding;
 
   @override
   State<ClerkAuthentication> createState() => _ClerkAuthenticationState();
@@ -61,10 +63,24 @@ class _ClerkAuthenticationState extends State<ClerkAuthentication>
       _state = _AuthState.signingUp;
     }
 
-    return ClerkVerticalCard(
-      topPortion: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    final form = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.branding case final branding?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+            child: Column(
+              children: [
+                branding,
+                if (!_state.isSigningIn) ...[
+                  verticalMargin12,
+                  Text(localizations.signUp,
+                      style: Theme.of(context).textTheme.headlineSmall)
+                ],
+              ],
+            ),
+          )
+        else
           ClerkPanelHeader(
             title: _state.isSigningIn
                 ? localizations.signInTo(display.applicationName)
@@ -73,43 +89,48 @@ class _ClerkAuthenticationState extends State<ClerkAuthentication>
                 ? localizations.welcomeBackPleaseSignInToContinue
                 : localizations.welcomePleaseFillInTheDetailsToGetStarted,
           ),
-          Padding(
-            padding: horizontalPadding32,
-            child: Column(
-              children: [
-                if (authState.env.hasOauthStrategies) ...[
-                  Closeable(
-                    closed: authState.isSigningUp ||
-                        (authState.isSigningIn &&
-                            authState.signIn!.verification?.strategy.isOauth !=
-                                true),
-                    child: const ClerkOAuthPanel(),
-                  ),
-                  Closeable(
-                    closed: authState.isSigningUp || authState.isSigningIn,
-                    child: const OrDivider(),
-                  ),
-                ],
-                Openable(
-                  open: _state.isSigningIn,
-                  keepAlive: true,
-                  child: const ClerkSignInPanel(),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              if (authState.env.hasOauthStrategies) ...[
+                Closeable(
+                  closed: authState.isSigningUp ||
+                      (authState.isSigningIn &&
+                          authState.signIn!.verification?.strategy.isOauth !=
+                              true),
+                  child: const ClerkOAuthPanel(),
                 ),
-                Openable(
-                  open: _state.isSigningUp,
-                  keepAlive: true,
-                  child: const ClerkSignUpPanel(),
+                Closeable(
+                  closed: authState.isSigningUp || authState.isSigningIn,
+                  child: const OrDivider(),
                 ),
               ],
-            ),
+              Openable(
+                open: _state.isSigningIn,
+                keepAlive: true,
+                child: const ClerkSignInPanel(),
+              ),
+              Openable(
+                open: _state.isSigningUp,
+                keepAlive: true,
+                child: const ClerkSignUpPanel(),
+              ),
+            ],
           ),
-        ],
-      ),
-      bottomPortion: _BottomPortion(
-        state: _state,
-        onChange: () => setState(() => _state = _state.nextState),
-      ),
+        ),
+      ],
     );
+    final footer = _BottomPortion(
+      state: _state,
+      onChange: () => setState(() => _state = _state.nextState),
+    );
+    if (widget.branding != null &&
+        !display.branded &&
+        !display.showDevmodeWarning) {
+      return Column(mainAxisSize: MainAxisSize.min, children: [form, footer]);
+    }
+    return ClerkVerticalCard(topPortion: form, bottomPortion: footer);
   }
 }
 
@@ -130,28 +151,29 @@ class _BottomPortion extends StatelessWidget {
       children: [
         verticalMargin12,
         Padding(
-          padding: horizontalPadding32,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: state.isSigningIn
-                      ? localizations.dontHaveAnAccount
-                      : localizations.alreadyHaveAnAccount,
-                  style: themeExtension.styles.subheading,
-                ),
-                const WidgetSpan(child: SizedBox(width: 6)),
-                TextSpan(
-                  text: state.isSigningIn
-                      ? localizations.signUp
-                      : localizations.signIn,
-                  style: themeExtension.styles.subheading
-                      .copyWith(color: themeExtension.colors.accent),
-                  recognizer: TapGestureRecognizer()..onTap = onChange,
-                ),
-              ],
-            ),
-            textAlign: TextAlign.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              Text(
+                state.isSigningIn
+                    ? localizations.dontHaveAnAccount
+                    : localizations.alreadyHaveAnAccount,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodyMedium
+                    ?.copyWith(color: themeExtension.colors.lightweightText),
+                textAlign: TextAlign.center,
+              ),
+              TextButton(
+                onPressed: onChange,
+                child: Text(state.isSigningIn
+                    ? localizations.signUp
+                    : localizations.signIn),
+              ),
+            ],
           ),
         ),
         verticalMargin12,

@@ -1,4 +1,4 @@
-import { ApiError } from './store.js';
+import { ApiError } from './ride_store.js';
 
 const maxBodyBytes = 2 * 1024 * 1024;
 const rideId = /^[0-9a-f]{32}$/;
@@ -92,17 +92,12 @@ function parseRide(data) {
   };
 }
 
-export function createHandler({ store, authenticate, getProfileName }) {
-  return async (request, response) => {
+export function createRideHandler(store, notify) {
+  return async (request, response, path, user) => {
     try {
-      const user = await authenticate(request.headers.authorization);
-      if (!user) throw new ApiError(401, 'Bitte melde dich erneut an.');
-
-      const path = new URL(request.url, 'http://localhost').pathname;
       const method = request.method;
       const join = /^\/rides\/([0-9a-f]{32})\/join$/.exec(path);
       const group = /^\/groups\/([0-9a-f-]{36})$/.exec(path);
-      const friend = /^\/friends\/(user_[A-Za-z0-9]+)$/.exec(path);
 
       if (method === 'GET' && path === '/rides') {
         return send(response, 200, store.rides(user));
@@ -129,25 +124,20 @@ export function createHandler({ store, authenticate, getProfileName }) {
       if (method === 'GET' && path === '/friends') {
         return send(response, 200, store.friends(user));
       }
-      if (method === 'DELETE' && friend) {
-        store.removeFriend(user, friend[1]);
-        return send(response, 200, {});
-      }
       if (method === 'POST' && path === '/invites') {
         const { groupId: target = null } = await readBody(request);
         if (target !== null && (typeof target !== 'string' || !groupId.test(target))) {
           throw new ApiError(400, 'Ungültige Gruppe.');
         }
-        const name = target ? null : await getProfileName(user);
-        return send(response, 201, store.createInvite(user, target, name));
+        return send(response, 201, store.createInvite(user, target));
       }
       if (method === 'POST' && path === '/invites/redeem') {
         const { code } = await readBody(request);
         if (typeof code !== 'string' || !inviteCode.test(code)) {
           throw new ApiError(400, 'Gib einen gültigen Einladungscode ein.');
         }
-        const name = store.inviteNeedsProfile(code) ? await getProfileName(user) : null;
-        store.redeemInvite(user, code, name);
+        const peer = store.redeemInvite(user, code);
+        if (peer) notify(user, peer);
         return send(response, 200, {});
       }
       throw new ApiError(404, 'Die angeforderte Seite wurde nicht gefunden.');

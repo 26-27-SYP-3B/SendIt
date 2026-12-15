@@ -14,6 +14,7 @@ class RidesPage extends StatelessWidget {
     required this.controller,
     required this.routeStorage,
     required this.routing,
+    required this.recording,
     required this.onRideTap,
     required this.onRideCreated,
   });
@@ -21,6 +22,7 @@ class RidesPage extends StatelessWidget {
   final RidesController controller;
   final RouteStorage routeStorage;
   final RoutingService routing;
+  final Widget recording;
   final ValueChanged<Ride> onRideTap;
   final ValueChanged<Ride> onRideCreated;
 
@@ -133,6 +135,8 @@ class RidesPage extends StatelessWidget {
                           _RideRow(ride: ride, onTap: () => onRideTap(ride)),
                       ],
                     ),
+                  const SizedBox(height: 12),
+                  recording,
                 ],
               ),
             ),

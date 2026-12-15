@@ -1,13 +1,13 @@
 {
-  "name": "sendit-rides",
+  "name": "sendit-social",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
+    "start": "node --env-file-if-exists=.env index.js",
     "test": "node --test"
   },
   "dependencies": {
-    "@clerk/backend": "3.31.4"
+    "jose": "^6.2.19"
   }
 }

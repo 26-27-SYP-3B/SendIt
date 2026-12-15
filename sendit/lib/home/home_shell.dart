@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:clerk_flutter/clerk_flutter.dart';
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
@@ -8,69 +11,98 @@ import '../rides/ride_details.dart';
 import '../rides/rides_api.dart';
 import '../rides/rides_controller.dart';
 import '../rides/rides_page.dart';
-
-enum _Tab { start, rides, map }
+import '../rides/services/ride_storage.dart';
+import '../rides/widgets/ride_history_page.dart';
+import '../rides/widgets/ride_recording_panel.dart';
+import '../rides/widgets/ride_session_scope.dart';
+import '../social/chat.dart';
+import '../social/social_api.dart';
+import '../social/social_controller.dart';
+import '../social/social_widgets.dart';
+import '../theme/sendit_theme.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
-    required this.start,
     required this.userId,
+    required this.driverName,
     required this.sessionToken,
-    this.ridesApiUrl = const String.fromEnvironment('SENDIT_API_URL'),
+    required this.start,
+    this.socialUrl = const String.fromEnvironment('SENDIT_API_URL'),
   });
 
-  final Widget start;
   final String userId;
+  final String driverName;
   final Future<String> Function() sessionToken;
-  final String ridesApiUrl;
+  final Widget Function(SocialController?) start;
+  final String socialUrl;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  _Tab _tab = _Tab.start;
-  String? _focusedRideId;
-  int _focusRequest = 0;
-
-  late final RouteStorage _routes = RouteStorage(userId: widget.userId);
+  SocialController? _social;
+  int _index = 0;
+  static const _mapTab = 1;
+  static const _ridesTab = 2;
   final _routing = RoutingService();
+  late final _routes = RouteStorage(userId: widget.userId);
   late final RidesController _rides;
   AppLifecycleListener? _lifecycle;
+  String? _focusedRideId;
+  int _focusRequest = 0;
 
   @override
   void initState() {
     super.initState();
     final api = RidesApi(
-      baseUrl: widget.ridesApiUrl,
-      sessionToken: widget.sessionToken,
+      baseUrl: widget.socialUrl,
+      sessionToken: () => widget.sessionToken(),
     );
     _rides = RidesController(api);
     if (api.isConfigured) {
-      _rides.refresh();
+      unawaited(_rides.refresh());
       _lifecycle = AppLifecycleListener(onResume: _rides.refresh);
     }
+
+    final url = Uri.tryParse(widget.socialUrl.trim());
+    if (url != null &&
+        url.scheme == 'https' &&
+        url.host.isNotEmpty &&
+        url.userInfo.isEmpty &&
+        !url.hasQuery &&
+        !url.hasFragment) {
+      _social = SocialController(
+        SocialApi(url, () => widget.sessionToken()),
+        widget.userId,
+        widget.driverName,
+      );
+    }
+    _social?.addListener(_updateBadge);
   }
 
   @override
-  void dispose() {
-    _lifecycle?.dispose();
-    _rides.dispose();
-    _routing.close();
-    super.dispose();
+  void didUpdateWidget(HomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.driverName != widget.driverName) {
+      _social?.updateName(widget.driverName);
+    }
   }
 
-  void _selectTab(_Tab tab) {
-    setState(() => _tab = tab);
-    if (tab != _Tab.start && _rides.api.isConfigured && !_rides.loading) {
-      _rides.refresh();
+  void _updateBadge() => setState(() {});
+  void _selectTab(int index) {
+    setState(() => _index = index);
+    if ((index == _mapTab || index == _ridesTab) &&
+        _rides.api.isConfigured &&
+        !_rides.loading) {
+      unawaited(_rides.refresh());
     }
   }
 
   void _focusRide(Ride ride, {bool showMap = true}) {
     setState(() {
-      if (showMap) _tab = _Tab.map;
+      if (showMap) _index = _mapTab;
       _focusedRideId = ride.id;
       _focusRequest++;
     });
@@ -125,64 +157,115 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: IndexedStack(
-          index: _tab.index,
-          children: [
-            widget.start,
-            RidesPage(
-              controller: _rides,
-              routeStorage: _routes,
-              routing: _routing,
-              onRideCreated: (ride) => _focusRide(ride, showMap: false),
-              onRideTap: (ride) => showRideDetails(
-                context,
-                ride: ride,
-                controller: _rides,
-                onShowOnMap: () => _focusRide(ride),
-              ),
-            ),
-            ListenableBuilder(
-              listenable: _rides,
-              builder: (context, _) => MapPage(
-                userId: widget.userId,
-                routeStorage: _routes,
-                routingService: _routing,
-                rides: _rides.rides,
-                onRidesAtPoint: _selectMapRide,
-                onRefreshRides: _rides.api.isConfigured
-                    ? _refreshMapRides
-                    : null,
-                focusedRideId: _focusedRideId,
-                focusRequest: _focusRequest,
-              ),
-            ),
-          ],
+  void dispose() {
+    _lifecycle?.dispose();
+    _rides.dispose();
+    _routing.close();
+    _social?.removeListener(_updateBadge);
+    _social?.dispose();
+    super.dispose();
+  }
+
+  void _showRideHistory() {
+    final id = widget.userId;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClerkAuthBuilder(
+          builder: (context, auth) => auth.user?.id == id
+              ? RideHistoryPage(storage: RideStorage(userId: id))
+              : const Scaffold(body: Center(child: BackButton())),
         ),
       ),
-      NavigationBar(
-        selectedIndex: _tab.index,
-        onDestinationSelected: (index) => _selectTab(_Tab.values[index]),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Start',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = _social?.overview?.unread ?? 0;
+    return Column(
+      children: [
+        Expanded(
+          child: IndexedStack(
+            index: _index,
+            children: [
+              widget.start(_social),
+              ListenableBuilder(
+                listenable: _rides,
+                builder: (context, _) => MapPage(
+                  key: ValueKey(widget.userId),
+                  userId: widget.userId,
+                  rideRecording: RideSessionScope.of(context).controller,
+                  routeStorage: _routes,
+                  routingService: _routing,
+                  rides: _rides.rides,
+                  onRidesAtPoint: _selectMapRide,
+                  onRefreshRides: _rides.api.isConfigured
+                      ? _refreshMapRides
+                      : null,
+                  focusedRideId: _focusedRideId,
+                  focusRequest: _focusRequest,
+                ),
+              ),
+              SendItPage(
+                child: RidesPage(
+                  controller: _rides,
+                  routeStorage: _routes,
+                  routing: _routing,
+                  recording: RideRecordingPanel(
+                    expanded: true,
+                    controller: RideSessionScope.of(context).controller,
+                    onShowHistory: _showRideHistory,
+                  ),
+                  onRideCreated: (ride) => _focusRide(ride, showMap: false),
+                  onRideTap: (ride) => showRideDetails(
+                    context,
+                    ride: ride,
+                    controller: _rides,
+                    onShowOnMap: () => _focusRide(ride),
+                  ),
+                ),
+              ),
+              if (_social case final SocialController social)
+                ChatList(social: social),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.two_wheeler_outlined),
-            selectedIcon: Icon(Icons.two_wheeler),
-            label: 'Ausfahrten',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map),
-            label: 'Karte',
-          ),
-        ],
-      ),
-    ],
-  );
+        ),
+        const Divider(height: 1),
+        NavigationBar(
+          height: 80 + 16 * dashboardScale(context),
+          selectedIndex: _index,
+          onDestinationSelected: _selectTab,
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Start',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.map_outlined),
+              selectedIcon: Icon(Icons.map_rounded),
+              label: 'Karte',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.two_wheeler_outlined),
+              selectedIcon: Icon(Icons.two_wheeler_rounded),
+              label: 'Ausfahrten',
+            ),
+            if (_social != null)
+              NavigationDestination(
+                icon: UnreadBadge(
+                  count: unread,
+                  child: Icon(
+                    _index == 3
+                        ? Icons.chat_bubble_rounded
+                        : Icons.chat_bubble_outline,
+                  ),
+                ),
+                label: 'Chats',
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }

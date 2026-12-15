@@ -31,6 +31,7 @@ class ClerkUserButton extends StatefulWidget {
     this.showName = true,
     this.sessionActions,
     this.additionalActions,
+    this.onSessionChange,
   });
 
   /// Whether to show the user's name or not
@@ -41,6 +42,13 @@ class ClerkUserButton extends StatefulWidget {
 
   /// Actions to be added as rows to the user panel
   final List<ClerkUserAction>? additionalActions;
+
+  /// Wraps sign-out and account switching so the host can resolve unsaved work.
+  /// The host must invoke the action only when it is safe to change sessions.
+  final Future<void> Function(
+    BuildContext context,
+    Future<void> Function() action,
+  )? onSessionChange;
 
   @override
   State<ClerkUserButton> createState() => _ClerkUserButtonState();
@@ -98,12 +106,14 @@ class _ClerkUserButtonState extends State<ClerkUserButton>
   }
 
   Future<void> _addAccount(BuildContext context, ClerkAuthState authState) =>
-      ClerkPage.show(
-        context,
-        builder: (context) => AddAccountPanel(
-          onDone: (context) => Navigator.of(context).pop(),
-        ),
-      );
+      _changeSession(context, () async {
+        await ClerkPage.show(
+          context,
+          builder: (context) => AddAccountPanel(
+            onDone: (context) => Navigator.of(context).pop(),
+          ),
+        );
+      });
 
   Future<void> _manageAccount(BuildContext context, ClerkAuthState authState) =>
       ClerkPage.show(
@@ -136,14 +146,16 @@ class _ClerkUserButtonState extends State<ClerkUserButton>
       },
     );
     if (result == DialogChoice.ok && context.mounted) {
-      if (authState.client.sessions.length == 1) {
-        await authState.safelyCall(context, () => authState.signOut());
-      } else {
-        await authState.safelyCall(
-          context,
-          () => authState.signOutOf(authState.client.activeSession!),
-        );
-      }
+      await _changeSession(context, () async {
+        if (authState.client.sessions.length == 1) {
+          await authState.safelyCall(context, () => authState.signOut());
+        } else {
+          await authState.safelyCall(
+            context,
+            () => authState.signOutOf(authState.client.activeSession!),
+          );
+        }
+      });
     }
   }
 
@@ -159,7 +171,20 @@ class _ClerkUserButtonState extends State<ClerkUserButton>
       },
     );
     if (result == DialogChoice.ok && mounted) {
-      await _authState.safelyCall(context, () => _authState.signOut());
+      await _changeSession(context, () async {
+        await _authState.safelyCall(context, () => _authState.signOut());
+      });
+    }
+  }
+
+  Future<void> _changeSession(
+    BuildContext context,
+    Future<void> Function() action,
+  ) async {
+    if (widget.onSessionChange case final guard?) {
+      await guard(context, action);
+    } else {
+      await action();
     }
   }
 
@@ -236,10 +261,15 @@ class _ClerkUserButtonState extends State<ClerkUserButton>
                         selected: session == authState.client.activeSession,
                         showName: widget.showName,
                         actions: sessionActions,
-                        onTap: () => authState.safelyCall(
-                          context,
-                          () => authState.activate(session),
-                        ),
+                        onTap: () {
+                          if (session == authState.client.activeSession) return;
+                          _changeSession(context, () async {
+                            await authState.safelyCall(
+                              context,
+                              () => authState.activate(session),
+                            );
+                          });
+                        },
                         onEnd: (closed) {
                           if (closed) _sessions.remove(session);
                         },

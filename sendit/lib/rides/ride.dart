@@ -128,11 +128,20 @@ class RideGroup {
 }
 
 class RideFriend {
-  const RideFriend({required this.id, required this.name});
+  const RideFriend({
+    required this.id,
+    required this.name,
+    required this.relationshipId,
+  });
 
   final String id;
   final String name;
 
-  factory RideFriend.fromJson(Map<String, dynamic> json) =>
-      RideFriend(id: json['id'] as String, name: json['name'] as String);
+  final String relationshipId;
+
+  factory RideFriend.fromJson(Map<String, dynamic> json) => RideFriend(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    relationshipId: json['relationshipId'] as String,
+  );
 }

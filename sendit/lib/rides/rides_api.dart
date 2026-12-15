@@ -67,7 +67,8 @@ class RidesApi {
 
   Future<void> leaveGroup(String id) => _send('DELETE', 'groups/$id');
 
-  Future<void> removeFriend(String id) => _send('DELETE', 'friends/$id');
+  Future<void> removeFriend(RideFriend friend) =>
+      _send('DELETE', 'friends/${friend.id}/${friend.relationshipId}');
 
   Future<String> createInvitation({String? groupId}) async {
     final result = await _send('POST', 'invites', {'groupId': groupId});

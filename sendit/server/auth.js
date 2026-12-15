@@ -1,20 +1,19 @@
-import { verifyToken } from '@clerk/backend';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-export function createAuthenticator(options) {
-  return async (authorization) => {
-    // Native Clients senden das Clerk-Session-JWT als Bearer-Token.
-    const match = /^Bearer (\S+)$/.exec(authorization ?? '');
-    if (!match) return null;
-    try {
-      const data = await verifyToken(match[1], options);
-      if (typeof data.sub !== 'string' || !/^user_[A-Za-z0-9]+$/.test(data.sub) ||
-          typeof data.sid !== 'string' || !data.sid.startsWith('sess_') ||
-          data.sts === 'pending' || !Number.isFinite(data.exp)) {
-        return null;
-      }
-      return data.sub;
-    } catch {
-      return null;
+export function createSessionVerifier(issuer, keys = createRemoteJWKSet(
+  new URL('/.well-known/jwks.json', issuer),
+)) {
+  return async (token) => {
+    const { payload } = await jwtVerify(token, keys, {
+      issuer,
+      algorithms: ['RS256'],
+      requiredClaims: ['sub', 'sid', 'exp'],
+    });
+    if (typeof payload.sid !== 'string' || !payload.sid.startsWith('sess_') ||
+        typeof payload.sub !== 'string' || !/^user_[a-zA-Z0-9]+$/.test(payload.sub) ||
+        (payload.sts !== undefined && payload.sts !== 'active')) {
+      throw new Error('Invalid Clerk session');
     }
+    return { user: payload.sub, expiresAt: payload.exp * 1000 };
   };
 }

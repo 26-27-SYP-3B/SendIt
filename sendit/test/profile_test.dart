@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sendit/profile/driver_profile.dart';
@@ -11,9 +13,10 @@ const _old = DriverProfile(
 
 /// Holds the profile like the Clerk user would and counts save calls.
 class _Host extends StatefulWidget {
-  const _Host({this.succeed = true});
+  const _Host({this.succeed = true, this.pendingSave});
 
   final bool succeed;
+  final Future<bool>? pendingSave;
 
   @override
   State<_Host> createState() => _HostState();
@@ -25,8 +28,9 @@ class _HostState extends State<_Host> {
 
   Future<bool> _save(DriverProfile value) async {
     saved.add(value);
-    if (widget.succeed) setState(() => profile = value);
-    return widget.succeed;
+    final succeeded = await widget.pendingSave ?? widget.succeed;
+    if (succeeded && mounted) setState(() => profile = value);
+    return succeeded;
   }
 
   @override
@@ -44,8 +48,9 @@ class _HostState extends State<_Host> {
 Future<_HostState> _openEditor(
   WidgetTester tester, {
   bool succeed = true,
+  Future<bool>? pendingSave,
 }) async {
-  await tester.pumpWidget(_Host(succeed: succeed));
+  await tester.pumpWidget(_Host(succeed: succeed, pendingSave: pendingSave));
   await tester.tap(find.text('Profil bearbeiten'));
   await tester.pumpAndSettle();
   return tester.state<_HostState>(find.byType(_Host));
@@ -150,4 +155,32 @@ void main() {
       'bio': 'Fahre jeden Tag nach Wien.',
     });
   });
+
+  testWidgets(
+    'Saving blocks further edits and back navigation until complete',
+    (tester) async {
+      final pending = Completer<bool>();
+      final host = await _openEditor(tester, pendingSave: pending.future);
+      final location = find.byKey(const Key('profile-location'));
+      await tester.enterText(location, 'Graz');
+      await tester.tap(find.text('Speichern'));
+      await tester.pump();
+
+      expect(tester.widget<TextField>(location).enabled, isFalse);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(location, findsOneWidget);
+      expect(host.saved, hasLength(1));
+
+      pending.complete(true);
+      await tester.pumpAndSettle();
+      expect(location, findsNothing);
+      expect(find.text('Graz'), findsOneWidget);
+    },
+  );
 }

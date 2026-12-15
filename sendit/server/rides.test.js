@@ -1,27 +1,26 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { createHandler } from './api.js';
-import { createAuthenticator } from './auth.js';
-import { createStore } from './store.js';
+import { createLocalJWKSet } from 'jose';
+import { createSessionVerifier } from './auth.js';
+import { createSocialServer } from './server.js';
+import { SocialStore } from './store.js';
 
 const issuer = 'https://sendit-test.clerk.accounts.dev';
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const authenticate = createAuthenticator({
-  issuer,
-  jwtKey: publicKey.export({ type: 'spki', format: 'pem' }),
-});
+const verifySession = createSessionVerifier(issuer, createLocalJWKSet({
+  keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test-key' }],
+}));
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 function token(user, claims = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = encode({
-    alg: 'RS256', typ: 'JWT', kid: 'test-key', cat: 'cl_B7d4PD111AAA',
+    alg: 'RS256', typ: 'JWT', kid: 'test-key',
   });
   const payload = encode({
     sub: user, sid: 'sess_test', iss: issuer, iat: now, nbf: now, exp: now + 60,
@@ -32,10 +31,8 @@ function token(user, claims = {}) {
 }
 
 async function startApi(t, database = ':memory:') {
-  const store = createStore(database);
-  const server = createServer(createHandler({
-    store, authenticate, getProfileName: async (user) => user.slice(5),
-  }));
+  const store = new SocialStore(database);
+  const server = createSocialServer({ store, verifySession, rides: store.createRideStore() });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
@@ -70,19 +67,18 @@ const draft = (fields = {}) => ({
 });
 
 test('Clerk-Authentifizierung verlangt ein signiertes, aktives Session-Token dieser Instanz', async () => {
-  assert.equal(await authenticate(`Bearer ${token(owner)}`), owner);
+  assert.equal((await verifySession(token(owner))).user, owner);
   const valid = token(owner).split('.');
   valid[1] = encode({ sub: stranger });
   for (const value of [
-    undefined,
-    'Bearer abc',
-    `Bearer ${valid.join('.')}`,
-    `Bearer ${token(owner, { sid: null })}`,
-    `Bearer ${token(owner, { sts: 'pending' })}`,
-    `Bearer ${token(owner, { exp: 1 })}`,
-    `Bearer ${token(owner, { iss: 'https://other.clerk.accounts.dev' })}`,
+    'abc',
+    valid.join('.'),
+    token(owner, { sid: null }),
+    token(owner, { sts: 'pending' }),
+    token(owner, { exp: 1 }),
+    token(owner, { iss: 'https://other.clerk.accounts.dev' }),
   ]) {
-    assert.equal(await authenticate(value), null);
+    await assert.rejects(verifySession(value));
   }
 });
 
@@ -144,9 +140,10 @@ test('Freundes- und Gruppenausfahrten sind ausschließlich für den aktuellen Em
   const request = await startApi(t);
   const group = (await request(owner, '/groups', 'POST', { name: 'Runde 1' })).body;
   const secondGroup = (await request(owner, '/groups', 'POST', { name: 'Runde 2' })).body;
-  const friendCode = (await request(owner, '/invites', 'POST', {})).body.code;
-  assert.equal((await request(friend, '/invites/redeem', 'POST', { code: friendCode })).status, 200);
-  assert.equal((await request(stranger, '/invites/redeem', 'POST', { code: friendCode })).status, 404);
+  for (const user of [owner, friend]) {
+    assert.equal((await request(user, '/driver', 'PUT', { name: user })).status, 200);
+  }
+  assert.equal((await request(owner, `/friends/${friend}`, 'POST')).status, 200);
 
   const groupCode = (await request(owner, '/invites', 'POST', { groupId: group.id })).body.code;
   assert.equal((await request(member, '/invites/redeem', 'POST', { code: groupCode })).status, 200);
@@ -160,6 +157,13 @@ test('Freundes- und Gruppenausfahrten sind ausschließlich für den aktuellen Em
     assert.equal((await request(owner, '/rides', 'POST', ride)).status, 201);
   }
   assert.equal((await request(owner, '/rides')).body.length, 3);
+  assert.deepEqual((await request(friend, '/rides')).body, []);
+  assert.equal((await request(friend, `/rides/${friendsRide.id}/join`, 'POST')).status, 404);
+
+  const friendCode = (await request(owner, '/invites', 'POST', {})).body.code;
+  assert.equal((await request(friend, '/invites/redeem', 'POST', { code: friendCode })).status, 200);
+  assert.equal((await request(stranger, '/invites/redeem', 'POST', { code: friendCode })).status, 404);
+
   for (const [viewer, visible] of [[friend, [friendsRide]], [member, [groupRide]], [stranger, []]]) {
     const rides = (await request(viewer, '/rides')).body;
     assert.deepEqual(rides.map(({ id }) => id), visible.map(({ id }) => id));
@@ -169,7 +173,10 @@ test('Freundes- und Gruppenausfahrten sind ausschließlich für den aktuellen Em
     }
   }
 
-  await request(owner, `/friends/${friend}`, 'DELETE');
+  const [relationship] = (await request(owner, '/friends')).body;
+  assert.equal(relationship.id, friend);
+  const removed = await request(owner, `/friends/${friend}/${relationship.relationshipId}`, 'DELETE');
+  assert.equal(removed.status, 200);
   await request(member, `/groups/${group.id}`, 'DELETE');
   assert.deepEqual((await request(friend, '/rides')).body, []);
   assert.deepEqual((await request(member, '/rides')).body, []);
@@ -180,15 +187,15 @@ test('Ausfahrten bleiben nach erneutem Öffnen der Datenbank erhalten', () => {
   try {
     const database = join(directory, 'data.sqlite');
     const ride = draft({ route: null, groupId: null });
-    let store = createStore(database);
+    let store = new SocialStore(database);
     try {
-      store.createRide(owner, ride);
+      store.createRideStore().createRide(owner, ride);
     } finally {
       store.close();
     }
-    store = createStore(database);
+    store = new SocialStore(database);
     try {
-      assert.equal(store.rides(stranger)[0].id, ride.id);
+      assert.equal(store.createRideStore().rides(stranger)[0].id, ride.id);
     } finally {
       store.close();
     }

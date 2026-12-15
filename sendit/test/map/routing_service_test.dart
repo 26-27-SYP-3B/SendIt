@@ -84,7 +84,11 @@ void main() {
   });
 
   test('Formatierung kurzer Strecken', () {
-    const r = RouteResult(points: [], distanceMeters: 850, durationSeconds: 125);
+    const r = RouteResult(
+      points: [],
+      distanceMeters: 850,
+      durationSeconds: 125,
+    );
     expect(r.formattedDistance, '850 m');
     expect(r.formattedDuration, '2 min');
   });

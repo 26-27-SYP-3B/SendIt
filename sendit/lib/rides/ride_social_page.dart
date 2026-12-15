@@ -211,7 +211,7 @@ class _RideSocialPageState extends State<RideSocialPage> {
                         ? null
                         : () => _remove(
                             'Freundschaft mit ${friend.name} entfernen?',
-                            () => widget.api.removeFriend(friend.id),
+                            () => widget.api.removeFriend(friend),
                           ),
                     icon: const Icon(Icons.person_remove_outlined),
                   ),

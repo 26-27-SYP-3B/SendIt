@@ -1,249 +1,265 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { createRideStore } from './ride_store.js';
 
-export class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
+export class SocialError extends Error {
+  constructor(status, code) {
+    super(code);
     this.status = status;
+    this.code = code;
   }
 }
 
-const inviteHash = (code) => createHash('sha256').update(code).digest('hex');
-const pair = (first, second) => [first, second].sort();
-
-const rideQuery = `
-  SELECT ride.*, groups.name AS group_name,
-    EXISTS (SELECT 1 FROM participants
-      WHERE ride_id = ride.id AND user_id = $viewer) AS joined,
-    (SELECT count(*) FROM participants WHERE ride_id = ride.id) AS participant_count
-  FROM rides AS ride LEFT JOIN groups ON ride.group_id = groups.id
-  WHERE (
-    ride.owner_id = $viewer OR ride.visibility = 'public' OR
-    (ride.visibility = 'friends' AND EXISTS (
-      SELECT 1 FROM friendships
-      WHERE first_id = min(ride.owner_id, $viewer)
-        AND second_id = max(ride.owner_id, $viewer)
-    )) OR
-    (ride.visibility = 'group' AND EXISTS (
-      SELECT 1 FROM group_members
-      WHERE group_id = ride.group_id AND user_id = $viewer
-    ))
-  )
-`;
-
-function rideJson(row, viewer) {
-  return {
-    id: row.id,
-    title: row.title,
-    departure: row.departure,
-    meetingPoint: { lat: row.latitude, lng: row.longitude },
-    route: JSON.parse(row.route),
-    visibility: row.visibility,
-    groupName: row.group_name,
-    isOwner: row.owner_id === viewer,
-    joined: Boolean(row.joined),
-    participantCount: row.participant_count,
-  };
+function pair(user, peer) {
+  if (user === peer) throw new SocialError(400, 'invalid_peer');
+  return user < peer ? [user, peer] : [peer, user];
 }
 
-export function createStore(path) {
-  const db = new DatabaseSync(path, { timeout: 5000 });
-  db.exec(`
-    PRAGMA foreign_keys = ON;
-    PRAGMA journal_mode = WAL;
-    CREATE TABLE IF NOT EXISTS profiles (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS friendships (
-      first_id TEXT NOT NULL REFERENCES profiles(id),
-      second_id TEXT NOT NULL REFERENCES profiles(id),
-      PRIMARY KEY (first_id, second_id),
-      CHECK (first_id < second_id)
-    );
-    CREATE INDEX IF NOT EXISTS friendships_second ON friendships(second_id);
-    CREATE TABLE IF NOT EXISTS groups (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, owner_id TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS group_members (
-      group_id TEXT NOT NULL REFERENCES groups(id),
-      user_id TEXT NOT NULL,
-      PRIMARY KEY (group_id, user_id)
-    );
-    CREATE INDEX IF NOT EXISTS groups_by_member ON group_members(user_id);
-    CREATE TABLE IF NOT EXISTS invites (
-      hash TEXT PRIMARY KEY, issuer_id TEXT NOT NULL,
-      group_id TEXT REFERENCES groups(id), expires_at INTEGER NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS rides (
-      id TEXT PRIMARY KEY,
-      owner_id TEXT NOT NULL,
-      title TEXT NOT NULL,
-      departure INTEGER NOT NULL,
-      latitude REAL NOT NULL, longitude REAL NOT NULL,
-      route TEXT NOT NULL,
-      visibility TEXT NOT NULL CHECK (visibility IN ('public', 'friends', 'group')),
-      group_id TEXT REFERENCES groups(id),
-      CHECK ((visibility = 'group') = (group_id IS NOT NULL))
-    );
-    CREATE INDEX IF NOT EXISTS rides_by_departure ON rides(departure);
-    CREATE TABLE IF NOT EXISTS participants (
-      ride_id TEXT NOT NULL REFERENCES rides(id), user_id TEXT NOT NULL,
-      PRIMARY KEY (ride_id, user_id)
-    );
-  `);
+// Number of messages returned when a chat is opened without a cursor.
+export const HISTORY_LIMIT = 200;
 
-  function transaction(work) {
-    db.exec('BEGIN IMMEDIATE');
+function searchKey(name) {
+  return name.normalize('NFKC').toLowerCase();
+}
+
+export class SocialStore {
+  constructor(filename) {
+    this.db = new DatabaseSync(filename);
+    this.db.exec(`
+      PRAGMA busy_timeout = 5000;
+      PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE IF NOT EXISTS drivers (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        search_name TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS drivers_search ON drivers(search_name, id);
+      CREATE TABLE IF NOT EXISTS friendships (
+        first_id TEXT NOT NULL REFERENCES drivers(id),
+        second_id TEXT NOT NULL REFERENCES drivers(id),
+        requester TEXT NOT NULL REFERENCES drivers(id),
+        accepted INTEGER NOT NULL DEFAULT 0,
+        relationship_id TEXT NOT NULL,
+        PRIMARY KEY (first_id, second_id),
+        CHECK (first_id < second_id),
+        CHECK (requester IN (first_id, second_id)),
+        CHECK (accepted IN (0, 1))
+      );
+      CREATE INDEX IF NOT EXISTS friendships_second ON friendships(second_id);
+      CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY,
+        sender TEXT NOT NULL REFERENCES drivers(id),
+        recipient TEXT NOT NULL REFERENCES drivers(id),
+        client_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        sent_at INTEGER NOT NULL,
+        read_at INTEGER,
+        UNIQUE (sender, client_id)
+      );
+      CREATE INDEX IF NOT EXISTS messages_pair ON messages(sender, recipient, id);
+      CREATE INDEX IF NOT EXISTS messages_unread
+        ON messages(recipient, sender, id) WHERE read_at IS NULL;
+
+    `);
+    this.addRelationshipIds();
+  }
+
+  createRideStore() {
+    return createRideStore({
+      db: this.db,
+      request: this.request.bind(this),
+      respond: this.respond.bind(this),
+      relationship: this.relationship.bind(this),
+    });
+  }
+
+  addRelationshipIds() {
+    this.db.exec('BEGIN IMMEDIATE');
     try {
-      const result = work();
-      db.exec('COMMIT');
-      return result;
+      const columns = this.db.prepare('PRAGMA table_info(friendships)').all();
+      if (!columns.some(({ name }) => name === 'relationship_id')) {
+        this.db.exec(`
+          ALTER TABLE friendships ADD COLUMN relationship_id TEXT NOT NULL DEFAULT '';
+          UPDATE friendships SET relationship_id = lower(hex(randomblob(16)));
+        `);
+      }
+      this.db.exec('COMMIT');
     } catch (error) {
-      db.exec('ROLLBACK');
+      this.db.exec('ROLLBACK');
       throw error;
     }
   }
 
-  function upsertProfile(id, name) {
-    db.prepare(`
-      INSERT INTO profiles VALUES (?, ?)
-      ON CONFLICT(id) DO UPDATE SET name = excluded.name
-    `).run(id, name);
+  saveDriver(user, name) {
+    this.db.prepare(`
+      INSERT INTO drivers (id, name, search_name) VALUES (?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, search_name = excluded.search_name
+      WHERE drivers.name <> excluded.name
+    `).run(user, name, searchKey(name));
   }
 
-  function visibleRide(viewer, id) {
-    return db.prepare(rideQuery + ' AND ride.id = $id').get({
-      $viewer: viewer,
-      $id: id,
-    });
+  search(user, query) {
+    return this.db.prepare(`
+      SELECT id, name FROM drivers
+      WHERE id <> ? AND instr(search_name, ?) > 0
+      ORDER BY search_name, id LIMIT 30
+    `).all(user, searchKey(query));
   }
 
-  function findInvite(hash) {
-    return db.prepare('SELECT * FROM invites WHERE hash = ? AND expires_at > ?')
-      .get(hash, Date.now());
+  discover(user) {
+    return this.db.prepare(`
+      SELECT driver.id, driver.name FROM drivers driver
+      WHERE driver.id <> ? AND NOT EXISTS (
+        SELECT 1 FROM friendships
+        WHERE first_id = min(driver.id, ?) AND second_id = max(driver.id, ?)
+      )
+      ORDER BY driver.search_name, driver.id LIMIT 12
+    `).all(user, user, user);
   }
 
-  return {
-    close: () => db.close(),
+  overview(user) {
+    const overview = {
+      friends: [],
+      incoming: [],
+      outgoing: [],
+      discoverable: this.discover(user),
+    };
+    const relationships = this.db.prepare(`
+      SELECT d.id, d.name, f.requester, f.accepted, f.relationship_id AS relationshipId
+      FROM friendships f
+      JOIN drivers d ON d.id = CASE WHEN f.first_id = ? THEN f.second_id ELSE f.first_id END
+      WHERE f.first_id = ? OR f.second_id = ?
+      ORDER BY d.search_name, d.id
+    `).all(user, user, user);
 
-    rides(viewer) {
-      return db.prepare(rideQuery + ' AND ride.departure > $now ORDER BY ride.departure, ride.id')
-        .all({ $viewer: viewer, $now: Date.now() })
-        .map((row) => rideJson(row, viewer));
-    },
+    const latestMessage = this.db.prepare(`
+      SELECT text, sent_at AS sentAt FROM messages
+      WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)
+      ORDER BY id DESC LIMIT 1
+    `);
+    const unreadCount = this.db.prepare(`
+      SELECT count(*) AS total FROM messages
+      WHERE recipient = ? AND sender = ? AND read_at IS NULL
+    `);
 
-    createRide(viewer, ride) {
-      return transaction(() => {
-        const existing = db.prepare('SELECT owner_id FROM rides WHERE id = ?').get(ride.id);
-        if (existing) {
-          if (existing.owner_id !== viewer) throw new ApiError(409, 'Diese Ausfahrt existiert bereits.');
-          // Derselbe Speicherversuch kann nach einem Verbindungsabbruch wiederholt werden.
-          return rideJson(visibleRide(viewer, ride.id), viewer);
-        }
-        if (ride.departure <= Date.now()) {
-          throw new ApiError(400, 'Die Abfahrt muss in der Zukunft liegen.');
-        }
-        if (ride.groupId && !db.prepare(
-          'SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?',
-        ).get(ride.groupId, viewer)) {
-          throw new ApiError(403, 'Du bist kein Mitglied dieser Gruppe.');
-        }
-        db.prepare('INSERT INTO rides VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-          ride.id, viewer, ride.title, ride.departure, ride.meetingPoint.lat,
-          ride.meetingPoint.lng, JSON.stringify(ride.route), ride.visibility, ride.groupId,
-        );
-        return rideJson(visibleRide(viewer, ride.id), viewer);
-      });
-    },
+    for (const { id, name, requester, accepted, relationshipId } of relationships) {
+      const driver = { id, name, relationshipId };
+      if (accepted) {
+        overview.friends.push({ ...driver, latest: latestMessage.get(user, id, id, user) ?? null, unread: unreadCount.get(user, id).total });
+      } else {
+        const list = requester === user ? overview.outgoing : overview.incoming;
+        list.push(driver);
+      }
+    }
+    return overview;
+  }
 
-    joinRide(viewer, id) {
-      return transaction(() => {
-        const row = visibleRide(viewer, id);
-        if (!row) throw new ApiError(404, 'Diese Ausfahrt ist nicht verfügbar.');
-        if (row.owner_id === viewer || row.departure <= Date.now()) {
-          throw new ApiError(409, 'Für diese Ausfahrt ist keine Anmeldung möglich.');
-        }
-        db.prepare('INSERT OR IGNORE INTO participants VALUES (?, ?)').run(id, viewer);
-        return rideJson(visibleRide(viewer, id), viewer);
-      });
-    },
+  request(user, peer) {
+    const [first, second] = pair(user, peer);
+    const driverExists = this.db.prepare('SELECT 1 FROM drivers WHERE id = ?');
+    if (!driverExists.get(user)) {
+      throw new SocialError(409, 'driver_not_registered');
+    }
+    if (!driverExists.get(peer)) {
+      throw new SocialError(404, 'driver_not_found');
+    }
+    const result = this.db.prepare(`
+      INSERT INTO friendships (first_id, second_id, requester, relationship_id)
+      VALUES (?, ?, ?, lower(hex(randomblob(16))))
+      ON CONFLICT(first_id, second_id) DO NOTHING
+    `).run(first, second, user);
+    if (result.changes) return true;
 
-    groups(viewer) {
-      return db.prepare(`
-        SELECT groups.id, groups.name, owner_id = ? AS isOwner
-        FROM groups JOIN group_members ON groups.id = group_members.group_id
-        WHERE user_id = ? ORDER BY groups.name COLLATE NOCASE, groups.id
-      `).all(viewer, viewer).map((group) => ({ ...group, isOwner: Boolean(group.isOwner) }));
-    },
+    const current = this.relationship(user, peer);
+    if (current && !current.accepted && current.requester === peer) {
+      throw new SocialError(409, 'incoming_request');
+    }
+    return false;
+  }
 
-    createGroup(viewer, name) {
-      const id = randomUUID();
-      transaction(() => {
-        db.prepare('INSERT INTO groups VALUES (?, ?, ?)').run(id, name, viewer);
-        db.prepare('INSERT INTO group_members VALUES (?, ?)').run(id, viewer);
-      });
-      return { id, name, isOwner: true };
-    },
+  respond(user, peer, relationshipId, accept) {
+    const ids = pair(user, peer);
+    const sql = accept ? 'UPDATE friendships SET accepted = 1' : 'DELETE FROM friendships';
+    const result = this.db.prepare(`
+      ${sql}
+      WHERE first_id = ? AND second_id = ? AND relationship_id = ?
+        AND requester = ? AND accepted = 0
+    `).run(...ids, relationshipId, peer);
+    if (result.changes) return true;
 
-    leaveGroup(viewer, groupId) {
-      db.prepare(`
-        DELETE FROM group_members WHERE group_id = ? AND user_id = ?
-          AND user_id != (SELECT owner_id FROM groups WHERE id = ?)
-      `).run(groupId, viewer, groupId);
-    },
+    const current = this.relationship(user, peer);
+    if (accept && current?.relationshipId === relationshipId &&
+        current.requester === peer && current.accepted) {
+      return false;
+    }
+    throw new SocialError(409, 'request_unavailable');
+  }
 
-    friends(viewer) {
-      return db.prepare(`
-        SELECT profiles.id, profiles.name FROM friendships JOIN profiles
-        ON profiles.id = CASE WHEN first_id = ? THEN second_id ELSE first_id END
-        WHERE first_id = ? OR second_id = ? ORDER BY name COLLATE NOCASE, profiles.id
-      `).all(viewer, viewer, viewer);
-    },
+  remove(user, peer, relationshipId) {
+    const result = this.db.prepare(`
+      DELETE FROM friendships
+      WHERE first_id = ? AND second_id = ? AND relationship_id = ? AND (accepted = 1 OR requester = ?)
+    `).run(...pair(user, peer), relationshipId, user);
+    if (result.changes) return true;
+    if (this.relationship(user, peer)?.accepted) {
+      throw new SocialError(409, 'friendship_unavailable');
+    }
+    return false;
+  }
 
-    removeFriend(viewer, friendId) {
-      db.prepare('DELETE FROM friendships WHERE first_id = ? AND second_id = ?')
-        .run(...pair(viewer, friendId));
-    },
+  relationship(user, peer) {
+    return this.db.prepare(`
+      SELECT requester, accepted, relationship_id AS relationshipId
+      FROM friendships WHERE first_id = ? AND second_id = ?
+    `).get(...pair(user, peer));
+  }
 
-    createInvite(viewer, groupId, name) {
-      return transaction(() => {
-        if (groupId && !db.prepare('SELECT 1 FROM groups WHERE id = ? AND owner_id = ?')
-          .get(groupId, viewer)) {
-          throw new ApiError(403, 'Nur der Gruppenersteller kann Personen einladen.');
-        }
-        if (!groupId) upsertProfile(viewer, name);
-        const code = randomBytes(24).toString('base64url');
-        db.prepare('DELETE FROM invites WHERE expires_at <= ? OR (issuer_id = ? AND group_id IS ?)')
-          .run(Date.now(), viewer, groupId);
-        db.prepare('INSERT INTO invites VALUES (?, ?, ?, ?)')
-          .run(inviteHash(code), viewer, groupId, Date.now() + 24 * 60 * 60 * 1000);
-        return { code };
-      });
-    },
+  requireFriend(user, peer) {
+    if (!this.relationship(user, peer)?.accepted) {
+      throw new SocialError(403, 'not_friends');
+    }
+  }
 
-    inviteNeedsProfile(code) {
-      const invite = findInvite(inviteHash(code));
-      if (!invite) throw new ApiError(404, 'Der Einladungscode ist ungültig oder abgelaufen.');
-      return invite.group_id === null;
-    },
+  // Without a cursor only the latest HISTORY_LIMIT messages are returned, so
+  // opening a long chat stays fast. With a cursor all newer messages follow.
+  messages(user, peer, after) {
+    this.requireFriend(user, peer);
+    const latestOnly = after === 0;
+    return this.db.prepare(`
+      SELECT * FROM (
+        SELECT id, sender, text, sent_at AS sentAt FROM messages
+        WHERE id > ? AND ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))
+        ORDER BY id ${latestOnly ? 'DESC' : 'ASC'} ${latestOnly ? 'LIMIT ?' : ''}
+      ) ORDER BY id
+    `).all(after, user, peer, peer, user, ...(latestOnly ? [HISTORY_LIMIT] : []));
+  }
 
-    redeemInvite(viewer, code, name) {
-      transaction(() => {
-        const hash = inviteHash(code);
-        const invite = findInvite(hash);
-        if (!invite) throw new ApiError(404, 'Der Einladungscode ist ungültig oder abgelaufen.');
-        if (invite.issuer_id === viewer) {
-          throw new ApiError(400, 'Du kannst deinen eigenen Code nicht einlösen.');
-        }
-        if (invite.group_id) {
-          db.prepare('INSERT OR IGNORE INTO group_members VALUES (?, ?)').run(invite.group_id, viewer);
-        } else {
-          upsertProfile(viewer, name);
-          db.prepare('INSERT OR IGNORE INTO friendships VALUES (?, ?)')
-            .run(...pair(invite.issuer_id, viewer));
-        }
-        db.prepare('DELETE FROM invites WHERE hash = ?').run(hash);
-      });
-    },
-  };
+  sendMessage(user, peer, clientId, text) {
+    this.requireFriend(user, peer);
+    const result = this.db.prepare(`
+      INSERT INTO messages (sender, recipient, client_id, text, sent_at)
+      VALUES (?, ?, ?, ?, ?) ON CONFLICT(sender, client_id) DO NOTHING
+    `).run(user, peer, clientId, text, Date.now());
+    if (result.changes) return true;
+
+    const previous = this.db.prepare(`
+      SELECT recipient, text FROM messages WHERE sender = ? AND client_id = ?
+    `).get(user, clientId);
+    if (previous.recipient !== peer || previous.text !== text) {
+      throw new SocialError(409, 'message_conflict');
+    }
+    return false;
+  }
+
+  markRead(user, peer, through) {
+    this.requireFriend(user, peer);
+    return this.db.prepare(`
+      UPDATE messages SET read_at = ?
+      WHERE recipient = ? AND sender = ? AND id <= ? AND read_at IS NULL
+    `).run(Date.now(), user, peer, through).changes > 0;
+  }
+
+  close() {
+    this.db.close();
+  }
 }

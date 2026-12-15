@@ -14,7 +14,10 @@ import 'package:sendit/map/services/route_storage.dart';
 import 'package:sendit/map/services/routing_service.dart';
 import 'package:sendit/rides/create_ride_page.dart';
 import 'package:sendit/rides/ride.dart';
+import 'package:sendit/rides/widgets/ride_session_scope.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_ride_draft_storage.dart';
 
 const _userId = 'user_Test';
 const _publicRide = 'Eine Runde mit anderen';
@@ -63,7 +66,7 @@ class _ApiFixture {
         ],
       });
     }
-    if (request.url.host != 'sendit.example') return http.Response('', 404);
+    if (request.url.host != 'localhost') return http.Response('', 404);
     expect(request.headers['authorization'], 'Bearer session-token');
     switch ((request.method, request.url.path)) {
       case ('GET', '/rides'):
@@ -109,11 +112,16 @@ Future<void> _pumpApp(WidgetTester tester) async {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('de', 'AT')],
       home: Scaffold(
-        body: HomeShell(
-          start: const Text('Startseite'),
+        body: RideSessionScope(
           userId: _userId,
-          sessionToken: () async => 'session-token',
-          ridesApiUrl: 'https://sendit.example',
+          draftStorage: MemoryRideDraftStorage(),
+          child: HomeShell(
+            start: (_) => const Text('Startseite'),
+            driverName: 'Testfahrer',
+            userId: _userId,
+            sessionToken: () async => 'session-token',
+            socialUrl: 'http://localhost',
+          ),
         ),
       ),
     ),

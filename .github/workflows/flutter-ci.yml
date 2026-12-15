@@ -1,0 +1,116 @@
+name: SendIt CI
+
+on:
+  pull_request:
+    branches: [Dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sendit-ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: sendit
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+
+jobs:
+  flutter-checks:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Flutter Tests
+            command: flutter test --no-pub --coverage test
+          - name: Dart Analysis
+            command: flutter analyze --no-pub
+          - name: Dart Format
+            command: dart format --output=none --set-exit-if-changed lib test integration_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - if: matrix.name != 'Dart Format'
+        run: flutter pub get --enforce-lockfile
+      - name: Run ${{ matrix.name }}
+        run: ${{ matrix.command }}
+      - name: Upload LCOV coverage
+        if: matrix.name == 'Flutter Tests' && !cancelled() && hashFiles('sendit/coverage/lcov.info') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flutter-coverage
+          path: sendit/coverage/lcov.info
+
+  ios-build:
+    name: iOS Simulator Build
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --simulator --debug --no-pub
+
+  map-integration:
+    name: iOS Map Integration
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Build the test app before starting the simulator
+        run: flutter build ios --simulator --debug --no-pub --target integration_test/map_route_test.dart
+      - name: Start an available iPhone simulator
+        id: simulator
+        run: |
+          device_id=$(xcrun simctl list devices available --json | jq -er '
+            [.devices | to_entries[] | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-"))
+              | .value[] | select(.name | startswith("iPhone")) | .udid] | first
+          ')
+          xcrun simctl bootstatus "$device_id" -b
+          echo "device_id=$device_id" >> "$GITHUB_OUTPUT"
+      - name: Run the map route test on iOS
+        env:
+          DEVICE_ID: ${{ steps.simulator.outputs.device_id }}
+        run: |
+          flutter drive --no-pub -d "$DEVICE_ID" \
+            --driver integration_test/driver.dart \
+            --use-application-binary build/ios/iphonesimulator/Runner.app
+
+  dependency-scan:
+    name: Dependency Vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the locked Flutter dependencies with OSV
+        run: |
+          docker run --rm --volume "$PWD/pubspec.lock:/src/pubspec.lock:ro" \
+            ghcr.io/google/osv-scanner:v2.7.1 scan source --lockfile=/src/pubspec.lock
