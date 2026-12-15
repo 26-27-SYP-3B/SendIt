@@ -42,6 +42,47 @@ Nach erfolgreicher Anmeldung oder Registrierung erscheint die Startansicht.
 Die Sitzung wird vom Clerk-SDK über App-Neustarts hinweg gespeichert.
 Die vorgefertigten Clerk-Formulare sind derzeit auf Englisch.
 
+## Continuous Integration
+
+Pull Requests nach `Dev` und `main` starten den Workflow **SendIt CI**.
+Im Lauf unter **Artifacts → flutter-coverage** liegt der LCOV-Bericht.
+Der Sicherheitscheck **Dependency Vulnerabilities** scannt die in
+`pubspec.lock` festgeschriebenen Flutter-Pakete mit OSV.
+
+Der iOS-Integrationstest verwendet die echte Kartenansicht und den
+lokalen Punktspeicher. Kartenkacheln und Serverantwort kommen aus Testdaten,
+sodass der Test ohne Clerk-Konfiguration oder öffentliche Kartenserver läuft.
+Mit einem gestarteten iPhone-Simulator lässt er sich aus `sendit/` ausführen.
+`flutter devices` zeigt die ID für `SIMULATOR_ID` an.
+
+```bash
+flutter test -d SIMULATOR_ID integration_test/map_route_test.dart
+```
+
+Für die Merge-Regel auf `Dev` und `main` sind diese GitHub-Actions-Checks
+erforderlich:
+
+- **iOS Simulator Build**
+- **Flutter Tests**
+- **Dart Analysis**
+- **Dart Format**
+- **iOS Map Integration**
+
+## Fahrerprofil
+
+In der Startansicht zeigt die Karte **Mein Profil** Name, Wohnort und
+Kurzbeschreibung. Über **Profil bearbeiten** lassen sich die Angaben ändern.
+**Speichern** übernimmt sie und zeigt sie sofort an; **Abbrechen** verwirft die
+Änderungen. Die Kurzbeschreibung ist auf 300 Zeichen begrenzt, ein Zähler zeigt
+den Stand an.
+
+Die Angaben werden ohne eigenes Backend in den `unsafeMetadata` des
+Clerk-Benutzers unter `driverProfile` gespeichert. Diese Daten darf der Client
+schreiben; sie sind daher nicht vertrauenswürdig und dürfen später nicht für
+Berechtigungen verwendet werden. Andere Einträge in `unsafeMetadata` bleiben
+beim Speichern erhalten. Vor dem ersten Speichern wird der Name aus dem
+Clerk-Konto vorgeschlagen.
+
 Bei OAuth übernimmt `OAuthCompletion` den Übergang zwischen Anmeldung und
 Registrierung, sobald Clerk die Anbieter-Verifizierung als `transferable`
 meldet. Das gleicht den fehlenden Transfer im Rotating-Token-Rücksprung des
@@ -71,7 +112,80 @@ eingecheckt und muss nach `flutter clean` gegebenenfalls neu angelegt werden.
 Zum Ausführen wird ein angeschlossenes iPhone oder eine installierte
 iOS-Simulator-Laufzeit in Xcode benötigt.
 
+## Freundschaften und Chats
+
+Freundschaften und Nachrichten werden von einem gemeinsamen Dienst gespeichert.
+Er verwendet die bestehende Clerk-Sitzung der App und SQLite für die Daten.
+Alle Geräte müssen dieselbe Dienst-URL und dieselbe Clerk-Anwendung verwenden.
+
+1. Im Verzeichnis `server` mit Node.js 24 oder neuer `npm ci` ausführen.
+2. `CLERK_ISSUER` auf die HTTPS-Adresse der Clerk Frontend API aus dem
+   Clerk Dashboard setzen, zum Beispiel `https://beispiel.clerk.accounts.dev`.
+   `SENDIT_DB_PATH` kann auf einen dauerhaften Dateipfad gesetzt werden.
+3. Den Dienst mit `npm start` starten. Standardmäßig lauscht er auf
+   `127.0.0.1:3000`. Bei Bedarf lassen sich `HOST` und `PORT` setzen.
+4. Eine vom iPhone erreichbare HTTPS-Adresse auf den Dienst leiten und in
+   `clerk.local.json` als `SENDIT_API_URL` eintragen. Der Proxy muss die
+   Antwort von `/events` ohne Pufferung an die App weiterleiten. Den Dienst
+   als eine Instanz mit dauerhaftem Zugriff auf die Datenbank betreiben.
+5. Die App mit der aktualisierten Konfiguration neu starten.
+
+Andere Fahrer erscheinen in der Suche, sobald sie sich mit dieser Version
+angemeldet haben. Das Verzeichnis zeigt den Profil- oder Clerk-Anzeigenamen.
+Wer noch keinen Namen hinterlegt hat, erhält einen Kurznamen aus der Konto-ID.
+
+Der Server-Integrationstest läuft mit `npm test` im Verzeichnis `server`.
+Für den Test auf zwei iPhones oder Simulatoren zwei Clerk-Konten anmelden.
+Im Profil nach dem zweiten Fahrer suchen, eine Anfrage senden, ablehnen
+und erneut senden. Nach dem Annehmen muss die Freundschaft auf beiden
+Geräten im Profil erscheinen. Einen Chat öffnen, eine Nachricht senden und
+auf dem zweiten Gerät die Ungelesen-Markierung prüfen. Beim Öffnen des Chats
+muss die Markierung verschwinden. Anschließend eine Nachricht im offenen Chat
+empfangen und die Freundschaft entfernen.
+
 ## Prüfen
+
+### Fahrtenaufzeichnung und Abmelden
+
+Laufende Fahrten werden nach GPS-Punkten, zusätzlich alle fünf Sekunden und
+beim Wechsel in den Hintergrund lokal zwischengespeichert. Jede Benutzer-ID
+hat eine eigene Datei im App-Datenverzeichnis. Eine vollständig geschriebene
+temporäre Datei ersetzt den letzten Zwischenstand, sodass ein abgebrochener
+Schreibvorgang die vorherige Sicherung nicht überschreibt.
+
+Nach einem Neustart wird der letzte erfolgreich geschriebene Zwischenstand
+pausiert wiederhergestellt. Auf der Karte kann die Fahrt fortgesetzt,
+gespeichert oder nach Bestätigung verworfen werden. Die Unterbrechung zählt
+weder zur Fahrtdauer noch zur Strecke. Bei einem abrupten Abbruch können noch
+nicht fertig geschriebene Änderungen fehlen. Schreib- und Lesefehler werden
+angezeigt; ein vorhandener, nicht lesbarer Zwischenstand wird erst nach
+ausdrücklichem Verwerfen überschrieben.
+
+Bei laufender oder pausierter Fahrt bieten die Einstellungen und das
+Clerk-Benutzermenü vor dem Abmelden **Speichern**, **Verwerfen** und
+**Abbrechen** an. Dasselbe gilt beim Kontowechsel. Erst nach erfolgreichem
+Speichern wird die Sitzung beendet; bei einem Schreibfehler bleibt die Fahrt
+pausiert und kann erneut gespeichert werden. Ohne GPS-Punkte ist nur das
+bewusste Verwerfen oder Abbrechen möglich.
+
+Die Widget-Tests prüfen die echten Einstellungs- und Clerk-Buttons mit einem
+lokalen Auth-Testdouble. Folgende Geräteprüfungen bleiben zusätzlich nötig:
+
+1. Über Clerk anmelden, eine Fahrt starten und GPS-Punkte erfassen.
+2. Auf Android und iPhone den Bildschirm sperren, weitergehen, entsperren und
+   prüfen, dass zusätzliche Punkte und die Fahrtdauer aufgezeichnet wurden.
+3. Sowohl laufend als auch pausiert über Einstellungen und Clerk abmelden:
+   Abbrechen erhält die Fahrt; Speichern erhält sie nach erneutem Login in der
+   Historie; Verwerfen legt keinen neuen Historieneintrag an.
+4. Bei mehreren Konten wechseln und prüfen, dass die Fahrt ausschließlich in
+   der Historie des ursprünglichen Benutzers liegt.
+5. Während einer laufenden und einer pausierten Fahrt den App-Prozess beenden,
+   neu starten und mit demselben Konto anmelden. Die Fahrt muss pausiert mit
+   dem letzten Zwischenstand erscheinen. Fortsetzen, Speichern und Verwerfen
+   testen; nach Speichern/Verwerfen darf sie nicht erneut wiederhergestellt
+   werden.
+
+### Automatisierte Tests
 
 ```bash
 flutter analyze
@@ -89,6 +203,9 @@ Für einen vollständigen Test im Simulator:
    die Startansicht oder noch ausstehende Pflichtangaben erscheinen.
 6. Mit demselben OAuth-Konto erneut anmelden und den Sitzungserhalt nach
    einem App-Neustart prüfen.
+7. Profil bearbeiten, speichern und prüfen, dass die Angaben sofort und nach
+   einem App-Neustart erscheinen. Erneut bearbeiten, abbrechen und prüfen,
+   dass die alten Angaben bleiben.
 
 Das [Clerk Flutter SDK](https://pub.dev/packages/clerk_flutter) ist aktuell eine
 communitygepflegte Beta. Die Einrichtung ist im

@@ -17,6 +17,9 @@ SendIt changes:
 - Show a neutral German message for invalid sign-in identifiers or passwords,
   while keeping other sign-in errors visible through the normal error handler.
 - Add explicit types to four declarations for current Dart analyzer rules.
+- Add `ClerkUserButton.onSessionChange` to wrap single/all-account sign-out
+  and account switching. SendIt uses the same ride guard as its settings page
+  to save or explicitly discard an active/paused ride before changing sessions.
 
 The application tests cover callback recognition and duplicate events. A live
 provider authorization is still required to verify a complete OAuth round trip.

@@ -52,15 +52,12 @@ class ClerkCodeInput extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (title case String title)
-          FittedBox(
-            child: Text(
-              title,
-              textAlign: TextAlign.start,
-              maxLines: 2,
-              style: subtitle is String
-                  ? themeExtension.styles.heading
-                  : themeExtension.styles.subheading,
-            ),
+          Text(
+            title,
+            textAlign: TextAlign.start,
+            style: subtitle is String
+                ? themeExtension.styles.heading
+                : themeExtension.styles.subheading,
           ),
         if (subtitle case String subtitle)
           Padding(
@@ -75,6 +72,9 @@ class ClerkCodeInput extends StatelessWidget {
         verticalMargin12,
         if (isTextual) //
           ClerkTextFormField(
+            label: Localizations.localeOf(context).languageCode == 'de'
+                ? 'Verifizierungscode'
+                : 'Verification code',
             autofocus: true,
             focusNode: focusNode,
             onSubmit: onSubmit,
