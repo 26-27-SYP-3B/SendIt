@@ -44,6 +44,7 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
   String _code = '';
 
   void _onError(ClerkAuthState authState, clerk.ClerkError error) {
+    if (!mounted) return;
     setState(() {
       _passwordReset++;
       _password = _code = '';
