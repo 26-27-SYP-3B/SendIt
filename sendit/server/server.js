@@ -96,6 +96,7 @@ export function createSocialServer({ store, verifySession }) {
   return createServer(async (request, response) => {
     try {
       const { user, expiresAt } = await session(request);
+      if (response.destroyed) return;
       const url = new URL(request.url, 'http://localhost');
       const method = request.method;
       const path = url.pathname;
@@ -111,23 +112,32 @@ export function createSocialServer({ store, verifySession }) {
         return json(response, 200, store.overview(user));
       }
       if (method === 'GET' && path === '/drivers') {
-        const query = requiredText(url.searchParams.get('q'), 120);
-        return json(response, 200, store.search(user, query));
+        const query = url.searchParams.get('q');
+        const drivers = query === null
+          ? store.discover(user)
+          : store.search(user, requiredText(query, 120));
+        return json(response, 200, drivers);
       }
 
-      const match = /^\/(friends|chat)\/(user_[a-zA-Z0-9]+)(?:\/(read))?$/.exec(path);
-      if (!match) throw new SocialError(404, 'not_found');
-      const [, area, peer, action] = match;
+      const match = /^\/friends\/(user_[a-zA-Z0-9]+)(?:\/([0-9a-f]{32}))?$/.exec(path);
+      const chatMatch = /^\/chat\/(user_[a-zA-Z0-9]+)(?:\/(read))?$/.exec(path);
+      if (!match && !chatMatch) throw new SocialError(404, 'not_found');
+      const [, peer, relationshipId] = match ?? chatMatch;
+      const area = match ? 'friends' : 'chat';
+      const action = chatMatch?.[2];
       let changed;
-      if (area === 'friends' && !action) {
-        if (method === 'POST') changed = store.request(user, peer);
-        if (method === 'DELETE') changed = store.remove(user, peer);
-        if (method === 'PATCH') {
-          const { accept } = await body(request);
-          if (typeof accept !== 'boolean') throw new SocialError(400, 'invalid_input');
-          changed = store.respond(user, peer, accept);
-        }
+      if (area === 'friends' && method === 'POST' && !relationshipId) {
+        changed = store.request(user, peer);
       }
+      if (area === 'friends' && method === 'DELETE' && relationshipId) {
+        changed = store.remove(user, peer, relationshipId);
+      }
+      if (area === 'friends' && method === 'PATCH' && relationshipId) {
+        const { accept } = await body(request);
+        if (typeof accept !== 'boolean') throw new SocialError(400, 'invalid_input');
+        changed = store.respond(user, peer, relationshipId, accept);
+      }
+
       if (area === 'chat' && !action) {
         if (method === 'GET') {
           const after = cursor(Number(url.searchParams.get('after') ?? 0));
@@ -149,6 +159,7 @@ export function createSocialServer({ store, verifySession }) {
       if (changed) notify(user, peer);
       return json(response, 200, {});
     } catch (error) {
+      if (response.destroyed) return;
       if (error instanceof SocialError) {
         json(response, error.status, { error: error.code });
       } else {

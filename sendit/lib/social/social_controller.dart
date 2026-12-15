@@ -6,10 +6,11 @@ import 'social_api.dart';
 
 class SocialController extends ChangeNotifier {
   SocialController(this.api, this.userId, this._name) {
-    _events = api.watch().listen((event) {
-      isLive = event;
+    _events = api.watch().listen((connected) {
+      if (_disposed) return;
+      isLive = connected;
       notifyListeners();
-      if (event) {
+      if (connected) {
         _changes.add(null);
         unawaited(refresh());
       }
@@ -19,18 +20,17 @@ class SocialController extends ChangeNotifier {
 
   final SocialApi api;
   final String userId;
-  final _closed = StreamController<void>.broadcast();
-  Stream<void> get closed => _closed.stream;
-
   final _changes = StreamController<void>.broadcast();
   Stream<void> get changes => _changes.stream;
+  bool isLive = true;
+  final _closed = StreamController<void>.broadcast();
+  Stream<void> get closed => _closed.stream;
   late final StreamSubscription<bool> _events;
   String _name;
   String? _savedName;
   Future<void>? _refreshing;
   bool _refreshAgain = false;
   bool _disposed = false;
-  bool isLive = true;
   SocialOverview? overview;
   Object? error;
 
@@ -41,25 +41,31 @@ class SocialController extends ChangeNotifier {
   }
 
   Future<void> refresh() {
+    if (_disposed) return Future<void>.value();
     _refreshAgain = true;
-    return _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+    return _refreshing ??= Future<void>.microtask(_refresh);
   }
 
   Future<void> _refresh() async {
-    while (_refreshAgain && !_disposed) {
-      _refreshAgain = false;
-      try {
-        final name = _name;
-        if (_savedName != name) {
-          await api.saveDriver(name);
-          _savedName = name;
+    try {
+      while (_refreshAgain && !_disposed) {
+        _refreshAgain = false;
+        try {
+          final name = _name;
+          if (_savedName != name) {
+            await api.saveDriver(name);
+            if (_disposed) return;
+            _savedName = name;
+          }
+          overview = await api.overview();
+          error = null;
+        } catch (failure) {
+          error = failure;
         }
-        overview = await api.overview();
-        error = null;
-      } catch (failure) {
-        error = failure;
+        if (!_disposed) notifyListeners();
       }
-      if (!_disposed) notifyListeners();
+    } finally {
+      _refreshing = null;
     }
   }
 

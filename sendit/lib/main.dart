@@ -110,7 +110,7 @@ class _MyAppState extends State<MyApp> {
         builder: (context, mode, _) => MaterialApp(
           title: 'SendIt',
           debugShowCheckedModeBanner: false,
-          supportedLocales: const [Locale('de')],
+          supportedLocales: const [Locale('de'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: _light,
           darkTheme: _dark,

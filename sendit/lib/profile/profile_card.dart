@@ -35,12 +35,14 @@ class ProfileCard extends StatelessWidget {
     final scale = dashboardScale(context);
 
     return Card(
+      semanticContainer: false,
       child: Padding(
         padding: EdgeInsets.all(16 + 6 * scale),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Semantics(
+              container: true,
               header: true,
               child: Text(
                 'Mein Profil',

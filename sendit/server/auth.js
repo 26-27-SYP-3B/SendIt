@@ -10,7 +10,7 @@ export function createSessionVerifier(issuer, keys = createRemoteJWKSet(
       requiredClaims: ['sub', 'sid', 'exp'],
     });
     if (typeof payload.sid !== 'string' || !payload.sid.startsWith('sess_') ||
-        typeof payload.sub !== 'string' || !payload.sub.startsWith('user_') ||
+        typeof payload.sub !== 'string' || !/^user_[a-zA-Z0-9]+$/.test(payload.sub) ||
         (payload.sts !== undefined && payload.sts !== 'active')) {
       throw new Error('Invalid Clerk session');
     }
