@@ -52,6 +52,8 @@ class RoutingService {
   final String baseUrl;
   final Duration timeout;
 
+  void close() => _client.close();
+
   Future<RouteResult> route(List<LatLng> waypoints) async {
     if (waypoints.length < 2) {
       throw const RoutingException(

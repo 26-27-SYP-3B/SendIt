@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { createRideStore } from './ride_store.js';
 
 export class SocialError extends Error {
   constructor(status, code) {
@@ -61,6 +62,15 @@ export class SocialStore {
 
     `);
     this.addRelationshipIds();
+  }
+
+  createRideStore() {
+    return createRideStore({
+      db: this.db,
+      request: this.request.bind(this),
+      respond: this.respond.bind(this),
+      relationship: this.relationship.bind(this),
+    });
   }
 
   addRelationshipIds() {

@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { createRideHandler } from './api.js';
 import { SocialError } from './store.js';
 
 function json(response, status, value) {
@@ -46,7 +47,7 @@ function cursor(value) {
   return value;
 }
 
-export function createSocialServer({ store, verifySession }) {
+export function createSocialServer({ store, verifySession, rides }) {
   const streams = new Map();
 
   function notify(...users) {
@@ -56,6 +57,8 @@ export function createSocialServer({ store, verifySession }) {
       }
     }
   }
+
+  const handleRide = rides ? createRideHandler(rides, notify) : null;
 
   function subscribe(response, user, expiresAt) {
     const listeners = streams.get(user) ?? new Set();
@@ -100,6 +103,9 @@ export function createSocialServer({ store, verifySession }) {
       const url = new URL(request.url, 'http://localhost');
       const method = request.method;
       const path = url.pathname;
+      if (handleRide && (/^\/(rides|groups|invites)(?:\/|$)/.test(path) || path === '/friends')) {
+        return handleRide(request, response, path, user);
+      }
       if (method === 'GET' && path === '/events') {
         return subscribe(response, user, expiresAt);
       }

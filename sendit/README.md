@@ -151,6 +151,25 @@ auf dem zweiten Gerät die Ungelesen-Markierung prüfen. Beim Öffnen des Chats
 muss die Markierung verschwinden. Anschließend eine Nachricht im offenen Chat
 empfangen und die Freundschaft entfernen.
 
+## Ausfahrten
+
+Ausfahrten nutzen denselben Dienst und dieselbe SQLite-Datei wie
+Freundschaftsanfragen und Chat. Bei **Nur Freunde** sind ausschließlich
+bestätigte Freundschaften für die Sichtbarkeit maßgeblich. Eine
+Gruppenausfahrt ist für die aktuellen Mitglieder der gewählten Gruppe sichtbar.
+
+Im Tab **Ausfahrten** bleiben GPS-Aufzeichnung und Verlauf verfügbar.
+Über **Ausfahrt erstellen** lassen sich Treffpunkt, Abfahrtszeit, Sichtbarkeit
+und optional eine Route festlegen. Berechnete Routen lassen sich in der
+**Karte** als kontogebundene Vorlage speichern. Bevorstehende Ausfahrten
+erscheinen in der Übersicht und auf der Karte. Über **Mitfahren** melden
+sich andere berechtigte Fahrer an.
+
+Unter **Freunde und Gruppen** lassen sich Gruppen erstellen und Einladungen
+für Freundschaften oder Gruppenmitgliedschaften ausstellen. Die Codes sind
+24 Stunden gültig und einmal einlösbar. Für Freundschaftscodes müssen beide
+Fahrer bereits ein Profil im gemeinsamen Dienst haben.
+
 ## Prüfen
 
 ### Fahrtenaufzeichnung und Abmelden

@@ -9,7 +9,11 @@ if (issuer.protocol !== 'https:' || issuer.href !== issuer.origin + '/') {
 
 const store = new SocialStore(process.env.SENDIT_DB_PATH ?? 'sendit.sqlite');
 const port = Number(process.env.PORT ?? 3000);
-createSocialServer({ store, verifySession: createSessionVerifier(issuer.origin) })
+createSocialServer({
+  store,
+  verifySession: createSessionVerifier(issuer.origin),
+  rides: store.createRideStore(),
+})
   .listen(port, process.env.HOST ?? '127.0.0.1', () => {
     console.log(`SendIt social service listening on port ${port}`);
   });
