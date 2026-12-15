@@ -1,7 +1,14 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../map/map_page.dart';
+import '../theme/sendit_theme.dart';
+import '../rides/widgets/ride_recording_panel.dart';
+import '../rides/widgets/ride_history_page.dart';
+import '../rides/services/ride_storage.dart';
+
+import 'package:clerk_flutter/clerk_flutter.dart';
+
+import '../rides/widgets/ride_session_scope.dart';
 import '../social/chat.dart';
 import '../social/social_api.dart';
 import '../social/social_controller.dart';
@@ -78,72 +85,85 @@ class _HomeShellState extends State<HomeShell> {
             index: _index,
             children: [
               widget.start(_social),
-              MapPage(userId: widget.userId),
-              if (_social case final SocialController social)
-                ChatList(social: social)
-              else
-                const Center(
-                  child: SocialStatus(
-                    'Der Chat-Dienst ist noch nicht eingerichtet.',
+              MapPage(
+                key: ValueKey(widget.userId),
+                userId: widget.userId,
+                rideRecording: RideSessionScope.of(context).controller,
+              ),
+              SendItPage(
+                child: Builder(
+                  builder: (context) => ListView(
+                    padding: EdgeInsets.all(16 + 6 * dashboardScale(context)),
+                    children: [
+                      Text(
+                        'Ausfahrten',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 16),
+                      RideRecordingPanel(
+                        expanded: true,
+                        controller: RideSessionScope.of(context).controller,
+                        onShowHistory: () {
+                          final id = widget.userId;
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ClerkAuthBuilder(
+                                builder: (context, auth) => auth.user?.id == id
+                                    ? RideHistoryPage(
+                                        storage: RideStorage(userId: id),
+                                      )
+                                    : const Scaffold(
+                                        body: Center(child: BackButton()),
+                                      ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
+              ),
+              if (_social case final SocialController social)
+                ChatList(social: social),
             ],
           ),
         ),
-        if (usesCupertino(context))
-          CupertinoTabBar(
-            currentIndex: _index,
-            onTap: _selectTab,
-            items: [
-              const BottomNavigationBarItem(
-                icon: Icon(CupertinoIcons.house),
-                activeIcon: Icon(CupertinoIcons.house_fill),
-                label: 'Start',
-              ),
-              const BottomNavigationBarItem(
-                icon: Icon(CupertinoIcons.map),
-                activeIcon: Icon(CupertinoIcons.map_fill),
-                label: 'Karte',
-              ),
-              BottomNavigationBarItem(
-                icon: UnreadBadge(
-                  count: unread,
-                  child: Icon(
-                    _index == 2
-                        ? CupertinoIcons.chat_bubble_fill
-                        : CupertinoIcons.chat_bubble,
-                  ),
-                ),
-                label: 'Chats',
-              ),
-            ],
-          )
-        else
-          NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: _selectTab,
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Start',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: 'Karte',
-              ),
+        const Divider(height: 1),
+        NavigationBar(
+          height: 80 + 16 * dashboardScale(context),
+          selectedIndex: _index,
+          onDestinationSelected: _selectTab,
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Start',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.map_outlined),
+              selectedIcon: Icon(Icons.map_rounded),
+              label: 'Karte',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.two_wheeler_outlined),
+              selectedIcon: Icon(Icons.two_wheeler_rounded),
+              label: 'Ausfahrten',
+            ),
+            if (_social != null)
               NavigationDestination(
                 icon: UnreadBadge(
                   count: unread,
                   child: Icon(
-                    _index == 2 ? Icons.chat_bubble : Icons.chat_bubble_outline,
+                    _index == 3
+                        ? Icons.chat_bubble_rounded
+                        : Icons.chat_bubble_outline,
                   ),
                 ),
                 label: 'Chats',
               ),
-            ],
-          ),
+          ],
+        ),
       ],
     );
   }

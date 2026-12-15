@@ -1,3 +1,5 @@
+import '../rides/fake_ride_draft_storage.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -90,6 +92,7 @@ Future<void> _pump(
     MaterialApp(
       home: Scaffold(
         body: MapPage(
+          draftStorage: MemoryRideDraftStorage(),
           userId: 'test',
           connectivityService: network,
           locationService:
