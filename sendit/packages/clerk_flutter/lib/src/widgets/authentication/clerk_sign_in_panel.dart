@@ -43,12 +43,14 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
   int _passwordReset = 0;
   String _code = '';
 
-  void _onError(clerk.ClerkError _) {
+  void _onError(ClerkAuthState authState, clerk.ClerkError error) {
+    if (!mounted) return;
     setState(() {
       _passwordReset++;
       _password = _code = '';
       if (!_strategy.requiresCode) _strategy = clerk.Strategy.unknown;
     });
+    authState.handleError(error);
   }
 
   Future<void> _reset(ClerkAuthState authState) async {
@@ -138,7 +140,7 @@ class _ClerkSignInPanelState extends State<ClerkSignInPanel>
             }
           }
         },
-        onError: _onError,
+        onError: (error) => _onError(authState, error),
       );
     }
   }

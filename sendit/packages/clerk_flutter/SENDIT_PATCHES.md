@@ -14,6 +14,8 @@ SendIt changes:
 - Do not report errors for embedded resources or after an accepted callback.
   Other main-frame loading errors remain visible.
 - Do not update a dismissed OAuth overlay's title.
+- Show a neutral German message for invalid sign-in identifiers or passwords,
+  while keeping other sign-in errors visible through the normal error handler.
 - Add explicit types to four declarations for current Dart analyzer rules.
 - Add `ClerkUserButton.onSessionChange` to wrap single/all-account sign-out
   and account switching. SendIt uses the same ride guard as its settings page
