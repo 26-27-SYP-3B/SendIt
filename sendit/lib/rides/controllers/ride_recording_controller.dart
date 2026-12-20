@@ -232,6 +232,7 @@ class RideRecordingController extends ChangeNotifier {
         latitude: point.latitude,
         longitude: point.longitude,
         timestamp: point.timestamp,
+        altitude: point.altitude,
         startsSegment: _beginNewSegment,
       ),
     );

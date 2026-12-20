@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controllers/ride_recording_controller.dart';
+import 'ride_summary.dart';
 
 /// Bedienfeld zum Starten, Pausieren und Beenden einer Fahrt.
 class RideRecordingPanel extends StatefulWidget {
@@ -67,14 +68,18 @@ class _RideRecordingPanelState extends State<RideRecordingPanel> {
     if (controller.isBusy) return;
     final ride = await controller.stop();
     if (!mounted || controller.errorMessage != null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ride == null
-              ? 'Keine GPS-Punkte aufgezeichnet. Fahrt wurde verworfen.'
-              : 'Fahrt gespeichert: ${ride.formattedDistance}',
+    if (ride == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Keine GPS-Punkte aufgezeichnet. Fahrt wurde verworfen.',
+          ),
         ),
-      ),
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => RideSummaryPage(ride: ride)),
     );
   }
 

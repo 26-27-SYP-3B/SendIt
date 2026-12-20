@@ -6,12 +6,16 @@ class RideTrackPoint {
     required this.latitude,
     required this.longitude,
     required this.timestamp,
+    this.altitude,
     this.startsSegment = false,
   });
 
   final double latitude;
   final double longitude;
   final DateTime timestamp;
+
+  /// Höhe über dem Meer in Metern, falls das GPS sie liefert.
+  final double? altitude;
   final bool startsSegment;
 
   LatLng get position => LatLng(latitude, longitude);
@@ -20,6 +24,7 @@ class RideTrackPoint {
     'latitude': latitude,
     'longitude': longitude,
     'timestamp': timestamp.toIso8601String(),
+    if (altitude != null) 'altitude': altitude,
     if (startsSegment) 'startsSegment': true,
   };
 
@@ -27,6 +32,7 @@ class RideTrackPoint {
     latitude: (json['latitude'] as num).toDouble(),
     longitude: (json['longitude'] as num).toDouble(),
     timestamp: DateTime.parse(json['timestamp'] as String),
+    altitude: (json['altitude'] as num?)?.toDouble(),
     startsSegment: json['startsSegment'] == true,
   );
 }
@@ -57,6 +63,36 @@ class Ride {
     }
     return segments;
   }
+
+  /// Durchschnittsgeschwindigkeit über die reine Fahrzeit ohne Pausen.
+  double get averageSpeedKmh =>
+      durationSeconds <= 0 ? 0 : distanceMeters / durationSeconds * 3.6;
+
+  /// Bergauf gefahrene Höhenmeter oder `null`, wenn keine Höhe vorliegt.
+  ///
+  /// GPS-Höhen schwanken um einige Meter. Ein Anstieg zählt deshalb erst,
+  /// wenn er [_elevationThreshold] überschreitet, damit Rauschen auf flacher
+  /// Strecke nicht zu Höhenmetern aufsummiert wird.
+  double? get elevationGainMeters {
+    var hasAltitude = false;
+    var gain = 0.0;
+    double? reference;
+    for (final point in points) {
+      final altitude = point.altitude;
+      if (point.startsSegment) reference = null;
+      if (altitude == null || !altitude.isFinite) continue;
+      hasAltitude = true;
+      if (reference == null || altitude < reference) {
+        reference = altitude;
+      } else if (altitude - reference >= _elevationThreshold) {
+        gain += altitude - reference;
+        reference = altitude;
+      }
+    }
+    return hasAltitude ? gain : null;
+  }
+
+  static const _elevationThreshold = 3.0;
 
   String get formattedDistance {
     if (distanceMeters < 1000) {

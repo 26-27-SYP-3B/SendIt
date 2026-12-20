@@ -65,6 +65,10 @@ class GeolocatorRideLocationSource implements RideLocationSource {
         latitude: position.latitude,
         longitude: position.longitude,
         timestamp: position.timestamp,
+        // Ohne Höhenmessung liefern die Plattformen 0 m und keine Genauigkeit.
+        altitude: position.altitudeAccuracy > 0 || position.altitude != 0
+            ? position.altitude
+            : null,
       ),
     );
   }
