@@ -48,6 +48,8 @@ Pull Requests nach `Dev` und `main` starten den Workflow **SendIt CI**.
 Im Lauf unter **Artifacts → flutter-coverage** liegt der LCOV-Bericht.
 Der Sicherheitscheck **Dependency Vulnerabilities** scannt die in
 `pubspec.lock` festgeschriebenen Flutter-Pakete mit OSV.
+Der Check **Backend Tests** installiert die festgeschriebenen
+Server-Abhängigkeiten mit Node.js 24 und führt `npm test` aus.
 
 Der iOS-Integrationstest verwendet die echte Kartenansicht und den
 lokalen Punktspeicher. Kartenkacheln und Serverantwort kommen aus Testdaten,
@@ -140,6 +142,94 @@ Clerk-Sitzung bei jedem Zugriff.
 Bei einem Update App und Dienst gemeinsam aktualisieren. Der Dienst
 übernimmt bestehende Freundschaften und offene Anfragen beim Start.
 Die Servertests laufen mit `npm test` in `sendit/server`.
+
+### Deployment auf LeoCloud
+
+Das gemeinsame Backend läuft unter `https://if240204.cloud.htl-leonding.ac.at`.
+Die Kubernetes-Ressourcen stehen in `server/k8s/leocloud.yaml`.
+Für die Ersteinrichtung gelten die [LeoCloud-Anleitung](https://cloud.htl-leonding.ac.at/llms.txt)
+und die im Repository gespeicherten LeoCloud- und GHCR-Skills.
+
+#### Image veröffentlichen
+
+Nach dem Login bei GHCR in `sendit/server` die Tests ausführen und ein neues
+Image für die amd64-Knoten bauen. Jeder Build erhält einen eigenen UTC-Tag.
+
+```bash
+npm ci
+npm test
+tag=$(date -u +%Y%m%d-%H%M%S)
+image="ghcr.io/theodorrekrut/sendit-backend:$tag"
+docker buildx build --platform linux/amd64 --provenance=false --sbom=false -t "$image" --push .
+digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
+echo "$image@$digest"
+```
+
+Das GHCR-Paket muss vom Cluster abrufbar sein. Der Build-Kontext enthält
+ausschließlich die Backend-Module und npm-Manifeste. Die Veröffentlichung
+des Pakets und ein gegebenenfalls benötigtes Pull-Secret sind im GHCR- und
+LeoCloud-Skill beschrieben.
+
+#### Konfigurieren und ausrollen
+
+Die Clerk Frontend API aus derselben Clerk-Anwendung wie der Publishable Key
+der App als `CLERK_ISSUER` setzen (HTTPS-Origin ohne Pfad). Diese öffentliche
+Laufzeitkonfiguration liegt in einer ConfigMap des Clusters. Der Dienst
+verifiziert die Sitzung über Clerk-JWKS und benötigt keinen Clerk Secret Key.
+
+Nach `leocloud auth login` den Kontext und Namespace gegenprüfen:
+
+```bash
+kubectl config current-context
+kubectl config view --minify -o jsonpath='{..namespace}'
+```
+
+Der Kontext muss `leocloud` und der Namespace `student-if240204` sein. Bei
+Nutzung eines anderen LeoCloud-Kontos muss der Host im Ingress dem Ergebnis
+von `leocloud get template nginx` entsprechen.
+
+Aus `sendit/server` mit der tatsächlichen Clerk-Adresse aus dem Dashboard:
+
+```bash
+CLERK_ISSUER=https://your-instance.clerk.accounts.dev
+kubectl create configmap sendit-backend-config \
+  --from-literal=CLERK_ISSUER="$CLERK_ISSUER" --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f k8s/leocloud.yaml
+kubectl rollout status deployment/sendit-backend
+kubectl get pods -l app=sendit-backend
+kubectl get pvc sendit-data
+kubectl get pods -l app=sendit-backend -o jsonpath='{.items[0].status.containerStatuses[0].imageID}'
+curl -s -o /dev/null -w '%{http_code}\n' https://if240204.cloud.htl-leonding.ac.at/overview
+```
+
+Der Pod muss `Running`, der PVC `Bound` und die API ohne gültige Sitzung
+mit HTTP 401 erreichbar sein. Die Image-ID muss auf den Digest des in GHCR
+veröffentlichten Images zeigen. LeoCloud übernimmt TLS. `/events` verwendet
+NDJSON und wird ohne Proxy-Pufferung weitergeleitet.
+
+Für Updates das Image mit einem neuen Tag veröffentlichen, seine Referenz
+`image:tag@sha256:...` im Deployment ändern und das Manifest erneut anwenden.
+`Recreate` beendet die alte Instanz, bevor die neue startet. Dabei entsteht
+eine kurze Unterbrechung. Der PVC `sendit-data` bleibt bestehen und enthält
+die SQLite-Datei unter `/data/sendit.sqlite`. Den Claim bei einem Update
+oder Neustart erhalten. Nach einer Änderung der Clerk-ConfigMap ist ein
+`kubectl rollout restart deployment/sendit-backend` nötig.
+
+#### App und Geräte prüfen
+
+In `clerk.local.json` auf jedem Gerät `SENDIT_API_URL` auf
+`https://if240204.cloud.htl-leonding.ac.at` setzen und die App vollständig
+neu bauen oder mit `flutter run --dart-define-from-file=clerk.local.json`
+starten. iOS und Android verwenden dieselbe URL und Clerk-Anwendung.
+
+1. Mit zwei unterschiedlichen Konten anmelden, eine Freundschaft anfragen
+   und bestätigen.
+2. Einen Chat auf beiden Geräten öffnen und Nachrichten in beide Richtungen
+   senden. Neue Nachrichten müssen unmittelbar über `/events` erscheinen.
+3. Eine Ausfahrt erstellen und auf dem zweiten Gerät mitfahren.
+4. `kubectl rollout restart deployment/sendit-backend` ausführen, den Rollout
+   abwarten und Freundschaft, Nachrichten und Ausfahrt erneut abrufen. Den
+   gleichen Test nach einem Update des Images durchführen.
 
 ## In-App-Chat
 
