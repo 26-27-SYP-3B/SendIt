@@ -1,0 +1,11 @@
+# Only application code and dependency manifests are part of the build context.
+# This also excludes local databases, .env files, credentials, keys and tests.
+**
+!package.json
+!package-lock.json
+!index.js
+!auth.js
+!server.js
+!store.js
+!api.js
+!ride_store.js
