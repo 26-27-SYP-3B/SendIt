@@ -69,6 +69,7 @@ jobs:
             --tag "$IMAGE:$tag" --metadata-file "$metadata" --push .
           digest=$(jq -er '."containerimage.digest"' "$metadata")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')" = "$digest"
           echo "image-ref=$IMAGE:$tag@$digest" >> "$GITHUB_OUTPUT"
 
   deploy:
@@ -94,17 +95,6 @@ jobs:
             echo 'A newer backend or CD configuration is already on Dev.'
             echo 'deploy=false' >> "$GITHUB_OUTPUT"
           fi
-      - name: Verify the image is publicly pullable
-        if: steps.current.outputs.deploy == 'true'
-        env:
-          IMAGE_REF: ${{ needs.publish.outputs.image-ref }}
-        run: |
-          set -euo pipefail
-          if ! digest=$(docker buildx imagetools inspect "$IMAGE_REF" --format '{{.Manifest.Digest}}'); then
-            echo '::error::The image must be publicly readable in GHCR before LeoCloud can pull it.'
-            exit 1
-          fi
-          test "$digest" = "${IMAGE_REF##*@}"
       - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         if: steps.current.outputs.deploy == 'true'
         with:

@@ -14,7 +14,15 @@ test "$(kubectl config view --minify -o jsonpath='{..namespace}')" = "$namespace
 test "$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')" = 'https://api-server.cloud.htl-leonding.ac.at:6443'
 
 kubectl -n "$namespace" get pvc sendit-data -o json | jq -e '.status.phase == "Bound"' >/dev/null
-kubectl -n "$namespace" set image deployment/sendit-backend "backend=$image_ref"
+if [[ "$image_ref" == ghcr.io/26-27-syp-3b/sendit-backend:* ]]; then
+  patch=$(jq -nc --arg image "$image_ref" '{spec: {template: {spec: {
+    imagePullSecrets: [{name: "sendit-ghcr-pull"}],
+    containers: [{name: "backend", image: $image}]
+  }}}}')
+  kubectl -n "$namespace" patch deployment sendit-backend --type=strategic --patch "$patch"
+else
+  kubectl -n "$namespace" set image deployment/sendit-backend "backend=$image_ref"
+fi
 kubectl -n "$namespace" rollout status deployment/sendit-backend --timeout=300s
 
 test "$(kubectl -n "$namespace" get deployment sendit-backend -o jsonpath='{.spec.template.spec.containers[?(@.name=="backend")].image}')" = "$image_ref"

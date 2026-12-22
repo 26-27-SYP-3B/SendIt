@@ -182,10 +182,15 @@ den LeoCloud-Namespace `student-if240204`:
    `LEOCLOUD_KUBECONFIG` hinterlegen. Die API-Adresse lautet
    `https://api-server.cloud.htl-leonding.ac.at:6443`. Das dauerhafte Token
    kann durch Löschen seines Kubernetes-Secrets widerrufen werden.
-4. Nach dem ersten Image-Push das Team-Paket auf GitHub öffentlich sichtbar
-   machen, damit LeoCloud das Image abrufen kann. Der Build-Kontext enthält
-   ausschließlich die Backend-Module und npm-Manifeste. Nach der Freigabe
-   kann ein fehlgeschlagener Deployment-Job erneut ausgeführt werden.
+4. Das Team-Paket ist gemäß Organisationsvorgabe privat. Ein GitHub-Token
+   (classic) mit `read:packages` in einem Konto erstellen, das Zugriff auf
+   das Paket hat. Anschließend aus `sendit/`
+   `bash server/k8s/configure-pull-secret.sh <github-benutzername>` ausführen
+   und das Token in die verdeckte Eingabe einfügen. Das Skript hinterlegt
+   den Pull-Zugang im Kubernetes-Secret `sendit-ghcr-pull`. Der CD-Workflow
+   bindet dieses Secret beim Image-Update ein. Zur Token-Erneuerung dasselbe
+   Skript mit einem neuen Lese-Token ausführen. GitHub Actions veröffentlicht
+   das Image mit seinem eigenen `GITHUB_TOKEN` und prüft den Registry-Digest.
 
 #### Image manuell veröffentlichen
 
