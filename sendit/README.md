@@ -50,6 +50,9 @@ Der Sicherheitscheck **Dependency Vulnerabilities** scannt die in
 `pubspec.lock` festgeschriebenen Flutter-Pakete mit OSV.
 Der Check **Backend Tests** installiert die festgeschriebenen
 Server-Abhängigkeiten mit Node.js 24 und führt `npm test` aus.
+Die beiden iOS-Jobs werden bei Änderungen am Flutter-Projekt ausgeführt.
+Bei reinen Backend-, CI/CD- oder Dokumentationsänderungen werden sie
+übersprungen, sodass dafür kein iOS-Runner benötigt wird.
 
 Der iOS-Integrationstest verwendet die echte Kartenansicht und den
 lokalen Punktspeicher. Kartenkacheln und Serverantwort kommen aus Testdaten,
