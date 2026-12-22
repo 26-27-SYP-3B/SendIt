@@ -25,6 +25,16 @@ enum RideVisibility {
   final String label;
 }
 
+enum RidingStyle {
+  relaxed('Entspannt'),
+  balanced('Ausgewogen'),
+  sporty('Sportlich');
+
+  const RidingStyle(this.label);
+
+  final String label;
+}
+
 class RideDraft {
   RideDraft({
     required this.title,
@@ -33,6 +43,9 @@ class RideDraft {
     required this.route,
     required this.visibility,
     required this.groupId,
+    this.description,
+    this.maxParticipants,
+    this.ridingStyle,
   });
 
   // Eine Wiederholung desselben Speicherversuchs behält diese ID.
@@ -43,6 +56,9 @@ class RideDraft {
   final SavedRoute? route;
   final RideVisibility visibility;
   final String? groupId;
+  final String? description;
+  final int? maxParticipants;
+  final RidingStyle? ridingStyle;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -52,6 +68,9 @@ class RideDraft {
     'route': route?.toJson(),
     'visibility': visibility.name,
     'groupId': groupId,
+    'description': description,
+    'maxParticipants': maxParticipants,
+    'ridingStyle': ridingStyle?.name,
   };
 
   static String _newId() {
@@ -75,6 +94,9 @@ class Ride {
     required this.isOwner,
     required this.joined,
     required this.participantCount,
+    this.description,
+    this.maxParticipants,
+    this.ridingStyle,
   });
 
   final String id;
@@ -87,9 +109,19 @@ class Ride {
   final bool isOwner;
   final bool joined;
   final int participantCount;
+  final String? description;
+  final int? maxParticipants;
+  final RidingStyle? ridingStyle;
 
   String get audienceLabel =>
       groupName == null ? visibility.label : 'Nur Gruppe · $groupName';
+
+  bool get isFull =>
+      maxParticipants != null && participantCount >= maxParticipants!;
+
+  String get participantLabel => maxParticipants == null
+      ? '$participantCount angemeldet'
+      : '$participantCount/$maxParticipants angemeldet';
 
   factory Ride.fromJson(Map<String, dynamic> json) => Ride(
     id: json['id'] as String,
@@ -106,6 +138,11 @@ class Ride {
     isOwner: json['isOwner'] as bool,
     joined: json['joined'] as bool,
     participantCount: json['participantCount'] as int,
+    description: json['description'] as String?,
+    maxParticipants: json['maxParticipants'] as int?,
+    ridingStyle: json['ridingStyle'] == null
+        ? null
+        : RidingStyle.values.byName(json['ridingStyle'] as String),
   );
 }
 

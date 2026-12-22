@@ -31,10 +31,13 @@ class CreateRidePage extends StatefulWidget {
 class _CreateRidePageState extends State<CreateRidePage> {
   final _form = GlobalKey<FormState>();
   final _title = TextEditingController();
+  final _description = TextEditingController();
+  final _maxParticipants = TextEditingController();
   DateTime? _date;
   TimeOfDay? _time;
   LatLng? _meetingPoint;
   SavedRoute? _route;
+  RidingStyle? _ridingStyle;
   RideVisibility _visibility = RideVisibility.public;
   String? _groupId;
   Future<List<RideGroup>>? _groups;
@@ -45,6 +48,8 @@ class _CreateRidePageState extends State<CreateRidePage> {
   @override
   void dispose() {
     _title.dispose();
+    _description.dispose();
+    _maxParticipants.dispose();
     super.dispose();
   }
 
@@ -263,6 +268,7 @@ class _CreateRidePageState extends State<CreateRidePage> {
       return;
     }
 
+    final description = _description.text.trim();
     final draft = _draft ??= RideDraft(
       title: _title.text.trim(),
       departure: departure,
@@ -270,6 +276,9 @@ class _CreateRidePageState extends State<CreateRidePage> {
       route: _route,
       visibility: _visibility,
       groupId: _visibility == RideVisibility.group ? _groupId : null,
+      description: description.isEmpty ? null : description,
+      maxParticipants: int.tryParse(_maxParticipants.text.trim(), radix: 10),
+      ridingStyle: _ridingStyle,
     );
     FocusScope.of(context).unfocus();
     setState(() {
@@ -545,6 +554,68 @@ class _CreateRidePageState extends State<CreateRidePage> {
                         onTap: _saving ? null : _selectSavedRoute,
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    'Weitere Angaben (optional)',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: _description,
+                    enabled: !_saving,
+                    textCapitalization: TextCapitalization.sentences,
+                    keyboardType: TextInputType.multiline,
+                    minLines: 3,
+                    maxLines: 5,
+                    maxLength: 1000,
+                    decoration: _inputDecoration('Beschreibung'),
+                    onChanged: (_) => _change(() {}),
+                    validator: (value) => (value?.trim().length ?? 0) > 1000
+                        ? 'Die Beschreibung darf höchstens 1000 Zeichen enthalten.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _maxParticipants,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.number,
+                    decoration:
+                        _inputDecoration(
+                          'Max. Teilnehmerzahl',
+                          icon: Icons.groups_outlined,
+                        ).copyWith(
+                          helperText: 'Ohne Organisator · leer = unbegrenzt',
+                        ),
+                    onChanged: (_) => _change(() {}),
+                    validator: (value) {
+                      final text = value?.trim() ?? '';
+                      if (text.isEmpty) return null;
+                      final count = int.tryParse(text, radix: 10);
+                      return count == null ||
+                              count < 1 ||
+                              count > 9007199254740991
+                          ? 'Gib eine gültige positive ganze Zahl ein.'
+                          : null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _dropdown<String>(
+                    selected: _ridingStyle?.name ?? '',
+                    decoration: _inputDecoration(
+                      'Fahrstil',
+                      icon: Icons.speed_outlined,
+                    ),
+                    options: {
+                      '': 'Keine Angabe',
+                      for (final style in RidingStyle.values)
+                        style.name: style.label,
+                    },
+                    onSelected: (value) => _change(
+                      () => _ridingStyle = value.isEmpty
+                          ? null
+                          : RidingStyle.values.byName(value),
+                    ),
                   ),
                   const SizedBox(height: 22),
                   _dropdown<RideVisibility>(

@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { createLocalJWKSet } from 'jose';
 import { createSessionVerifier } from './auth.js';
@@ -92,6 +93,10 @@ test('Pflichtfelder, Koordinaten, Sichtbarkeit und Gruppenzugehörigkeit werden 
     { meetingPoint: undefined }, { meetingPoint: { lat: 100, lng: 14 } },
     { visibility: 'unknown' }, { visibility: 'group' },
     { route: { points: [] } },
+    { description: 123 }, { description: 'a'.repeat(1001) },
+    { maxParticipants: 0 }, { maxParticipants: -1 }, { maxParticipants: 1.5 },
+    { maxParticipants: '3' }, { maxParticipants: Number.MAX_SAFE_INTEGER + 1 },
+    { ridingStyle: 'unknown' },
   ]) {
     assert.equal((await request(owner, '/rides', 'POST', draft(fields))).status, 400);
   }
@@ -124,6 +129,9 @@ test('Öffentliche Ausfahrt mit Route ist geräteübergreifend abrufbar und Beit
   assert.deepEqual(feed[0].meetingPoint, ride.meetingPoint);
   assert.deepEqual(feed[0].route, route);
   assert.equal(feed[0].isOwner, false);
+  assert.equal(feed[0].description, null);
+  assert.equal(feed[0].maxParticipants, null);
+  assert.equal(feed[0].ridingStyle, null);
 
   const path = `/rides/${ride.id}/join`;
   assert.equal((await request(owner, path, 'POST')).status, 409);
@@ -134,6 +142,37 @@ test('Öffentliche Ausfahrt mit Route ist geräteübergreifend abrufbar und Beit
     assert.equal(joined.body.participantCount, 1);
   }
   assert.equal((await request(owner, '/rides')).body[0].participantCount, 1);
+});
+
+test('Optionale Angaben werden gespeichert und das Teilnehmerlimit wird auch bei gleichzeitigen Anmeldungen eingehalten', async (t) => {
+  const request = await startApi(t);
+  const ride = draft({
+    description: '  Kaffeepause in Freistadt  ',
+    maxParticipants: 1,
+    ridingStyle: 'relaxed',
+  });
+  const created = await request(owner, '/rides', 'POST', ride);
+  assert.equal(created.status, 201);
+  assert.equal(created.body.description, 'Kaffeepause in Freistadt');
+  assert.equal(created.body.maxParticipants, 1);
+  assert.equal(created.body.ridingStyle, 'relaxed');
+  assert.equal(created.body.route, null);
+
+  const users = [friend, stranger];
+  const path = `/rides/${ride.id}/join`;
+  const results = await Promise.all(users.map((user) => request(user, path, 'POST')));
+  assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409]);
+  const accepted = users[results.findIndex(({ status }) => status === 200)];
+  const retry = await request(accepted, path, 'POST');
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.participantCount, 1);
+  assert.equal(retry.body.joined, true);
+  assert.equal(retry.body.ridingStyle, 'relaxed');
+
+  const [listed] = (await request(owner, '/rides')).body;
+  assert.equal(listed.description, 'Kaffeepause in Freistadt');
+  assert.equal(listed.maxParticipants, 1);
+  assert.equal(listed.participantCount, 1);
 });
 
 test('Freundes- und Gruppenausfahrten sind ausschließlich für den aktuellen Empfängerkreis sichtbar', async (t) => {
@@ -186,7 +225,10 @@ test('Ausfahrten bleiben nach erneutem Öffnen der Datenbank erhalten', () => {
   const directory = mkdtempSync(join(tmpdir(), 'sendit-rides-'));
   try {
     const database = join(directory, 'data.sqlite');
-    const ride = draft({ route: null, groupId: null });
+    const ride = draft({
+      route: null, groupId: null, description: 'Pause am See', maxParticipants: 3,
+      ridingStyle: 'balanced',
+    });
     let store = new SocialStore(database);
     try {
       store.createRideStore().createRide(owner, ride);
@@ -195,7 +237,61 @@ test('Ausfahrten bleiben nach erneutem Öffnen der Datenbank erhalten', () => {
     }
     store = new SocialStore(database);
     try {
-      assert.equal(store.createRideStore().rides(stranger)[0].id, ride.id);
+      const [saved] = store.createRideStore().rides(stranger);
+      assert.equal(saved.id, ride.id);
+      assert.equal(saved.description, ride.description);
+      assert.equal(saved.maxParticipants, ride.maxParticipants);
+      assert.equal(saved.ridingStyle, ride.ridingStyle);
+    } finally {
+      store.close();
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('Bestehende Ausfahrten und Anmeldungen bleiben bei der Datenbankmigration erhalten', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'sendit-old-rides-'));
+  const database = join(directory, 'data.sqlite');
+  try {
+    const ride = draft();
+    const db = new DatabaseSync(database);
+    try {
+      db.exec(`
+        CREATE TABLE groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner_id TEXT NOT NULL);
+        CREATE TABLE rides (
+          id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL,
+          departure INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,
+          route TEXT NOT NULL,
+          visibility TEXT NOT NULL CHECK (visibility IN ('public', 'friends', 'group')),
+          group_id TEXT REFERENCES groups(id),
+          CHECK ((visibility = 'group') = (group_id IS NOT NULL))
+        );
+        CREATE TABLE participants (
+          ride_id TEXT NOT NULL REFERENCES rides(id), user_id TEXT NOT NULL,
+          PRIMARY KEY (ride_id, user_id)
+        );
+      `);
+      db.prepare('INSERT INTO rides VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        ride.id, owner, ride.title.trim(), ride.departure, ride.meetingPoint.lat,
+        ride.meetingPoint.lng, 'null', 'public', null,
+      );
+      db.prepare('INSERT INTO participants VALUES (?, ?)').run(ride.id, friend);
+    } finally {
+      db.close();
+    }
+    const store = new SocialStore(database);
+    try {
+      const rides = store.createRideStore();
+      const [saved] = rides.rides(friend);
+      assert.equal(saved.id, ride.id);
+      assert.equal(saved.participantCount, 1);
+      assert.equal(saved.joined, true);
+      assert.equal(saved.description, null);
+      assert.equal(saved.maxParticipants, null);
+      assert.equal(saved.ridingStyle, null);
+      assert.equal(rides.joinRide(stranger, ride.id).participantCount, 2);
+      assert.equal(store.createRideStore().rides(stranger)[0].participantCount, 2);
     } finally {
       store.close();
     }
