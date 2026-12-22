@@ -19,6 +19,27 @@ env:
   FLUTTER_VERSION: '3.47.7'
 
 jobs:
+  changes:
+    name: Detect Flutter changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.paths.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check whether the app changed in the pull request
+        id: paths
+        working-directory: .
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- sendit/ ':(exclude)sendit/server/' ':(exclude)sendit/README.md'; then
+            echo 'ios=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ios=true' >> "$GITHUB_OUTPUT"
+          fi
+
   backend-tests:
     name: Backend Tests
     runs-on: ubuntu-24.04
@@ -74,6 +95,8 @@ jobs:
 
   ios-build:
     name: iOS Simulator Build
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.ios != 'false') }}
     runs-on: xcode-27
     timeout-minutes: 25
     steps:
@@ -90,6 +113,8 @@ jobs:
 
   map-integration:
     name: iOS Map Integration
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.ios != 'false') }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:

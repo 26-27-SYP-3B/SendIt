@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sendit-cd
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sendit-cd
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [sendit-backend]
+    verbs: [get, list, watch, patch]
+  - apiGroups: ['']
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: ['']
+    resources: [persistentvolumeclaims]
+    resourceNames: [sendit-data]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sendit-cd
+subjects:
+  - kind: ServiceAccount
+    name: sendit-cd
+    namespace: student-if240204
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sendit-cd
+---
+# Kubernetes populates the token and CA. No credentials are committed here.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sendit-cd-token
+  annotations:
+    kubernetes.io/service-account.name: sendit-cd
+type: kubernetes.io/service-account-token

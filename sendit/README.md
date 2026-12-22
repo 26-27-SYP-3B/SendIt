@@ -50,6 +50,9 @@ Der Sicherheitscheck **Dependency Vulnerabilities** scannt die in
 `pubspec.lock` festgeschriebenen Flutter-Pakete mit OSV.
 Der Check **Backend Tests** installiert die festgeschriebenen
 Server-Abhängigkeiten mit Node.js 24 und führt `npm test` aus.
+Die beiden iOS-Jobs werden bei Änderungen am Flutter-Projekt ausgeführt.
+Bei reinen Backend-, CI/CD- oder Dokumentationsänderungen werden sie
+übersprungen, sodass dafür kein iOS-Runner benötigt wird.
 
 Der iOS-Integrationstest verwendet die echte Kartenansicht und den
 lokalen Punktspeicher. Kartenkacheln und Serverantwort kommen aus Testdaten,
@@ -150,7 +153,41 @@ Die Kubernetes-Ressourcen stehen in `server/k8s/leocloud.yaml`.
 Für die Ersteinrichtung gelten die [LeoCloud-Anleitung](https://cloud.htl-leonding.ac.at/llms.txt)
 und die im Repository gespeicherten LeoCloud- und GHCR-Skills.
 
-#### Image veröffentlichen
+#### Continuous Deployment
+
+Der Workflow **SendIt Backend CD** startet nach einem Push auf `Dev`, wenn
+Dateien unter `sendit/server/` oder der CD-Workflow geändert wurden. Er führt
+die Servertests mit Node.js 24 aus, veröffentlicht anschließend ein neues
+`linux/amd64`-Image unter `ghcr.io/26-27-syp-3b/sendit-backend` und rollt
+den veröffentlichten Image-Digest auf LeoCloud aus. Der Workflow ist auch
+unter **Actions → SendIt Backend CD → Run workflow** für `Dev` aufrufbar.
+
+Das Deployment verwendet `server/k8s/deploy-backend.sh`. Das Skript
+aktualisiert das Image im bestehenden Deployment und prüft den Rollout,
+die Image-ID der Pods, den PVC sowie HTTP 401 von `/overview` ohne Sitzung.
+Der Job meldet einen Fehler, wenn eine dieser Prüfungen fehlschlägt.
+
+Einmalige Konfiguration durch einen Repository-Admin mit Zugriff auf
+den LeoCloud-Namespace `student-if240204`:
+
+1. Das GitHub-Environment `leocloud` erstellen und die Deployment-Branches
+   auf `Dev` beschränken.
+2. Mit dem angemeldeten LeoCloud-Konto
+   `kubectl apply -f server/k8s/cd-rbac.yaml` ausführen. Das Dienstkonto
+   `sendit-cd` darf das Deployment `sendit-backend` aktualisieren und Pods
+   sowie den PVC `sendit-data` prüfen.
+3. Einen Kubeconfig mit dem Token und der CA aus dem Kubernetes-Secret
+   `sendit-cd-token`, dem Kontext `leocloud` und dem Namespace
+   `student-if240204` im GitHub-Environment als Secret
+   `LEOCLOUD_KUBECONFIG` hinterlegen. Die API-Adresse lautet
+   `https://api-server.cloud.htl-leonding.ac.at:6443`. Das dauerhafte Token
+   kann durch Löschen seines Kubernetes-Secrets widerrufen werden.
+4. Nach dem ersten Image-Push das Team-Paket auf GitHub öffentlich sichtbar
+   machen, damit LeoCloud das Image abrufen kann. Der Build-Kontext enthält
+   ausschließlich die Backend-Module und npm-Manifeste. Nach der Freigabe
+   kann ein fehlgeschlagener Deployment-Job erneut ausgeführt werden.
+
+#### Image manuell veröffentlichen
 
 Nach dem Login bei GHCR in `sendit/server` die Tests ausführen und ein neues
 Image für die amd64-Knoten bauen. Jeder Build erhält einen eigenen UTC-Tag.
@@ -207,8 +244,9 @@ mit HTTP 401 erreichbar sein. Die Image-ID muss auf den Digest des in GHCR
 veröffentlichten Images zeigen. LeoCloud übernimmt TLS. `/events` verwendet
 NDJSON und wird ohne Proxy-Pufferung weitergeleitet.
 
-Für Updates das Image mit einem neuen Tag veröffentlichen, seine Referenz
-`image:tag@sha256:...` im Deployment ändern und das Manifest erneut anwenden.
+Für manuelle Updates das Image mit einem neuen Tag veröffentlichen und
+`bash k8s/deploy-backend.sh "$image@$digest"` ausführen. Das Image in
+`k8s/leocloud.yaml` bezeichnet den Stand der Erstinstallation.
 `Recreate` beendet die alte Instanz, bevor die neue startet. Dabei entsteht
 eine kurze Unterbrechung. Der PVC `sendit-data` bleibt bestehen und enthält
 die SQLite-Datei unter `/data/sendit.sqlite`. Den Claim bei einem Update
