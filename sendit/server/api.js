@@ -86,9 +86,22 @@ function parseRide(data) {
   if (visibility === 'group' && (typeof target !== 'string' || !groupId.test(target))) {
     throw new ApiError(400, 'Wähle eine Gruppe.');
   }
+  const description = data.description ?? null;
+  if (description !== null && (typeof description !== 'string' || description.trim().length > 1000)) {
+    throw new ApiError(400, 'Die Beschreibung darf höchstens 1000 Zeichen enthalten.');
+  }
+  const maxParticipants = data.maxParticipants ?? null;
+  if (maxParticipants !== null && (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1)) {
+    throw new ApiError(400, 'Gib eine gültige positive ganze Zahl ein.');
+  }
+  const ridingStyle = data.ridingStyle ?? null;
+  if (ridingStyle !== null && !['relaxed', 'balanced', 'sporty'].includes(ridingStyle)) {
+    throw new ApiError(400, 'Wähle einen gültigen Fahrstil.');
+  }
   return {
     id: data.id, title, departure: data.departure, meetingPoint, visibility,
     groupId: target, route: routeField(data.route),
+    description: description?.trim() || null, maxParticipants, ridingStyle,
   };
 }
 

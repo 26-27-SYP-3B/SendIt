@@ -177,6 +177,16 @@ class _RideRow extends StatelessWidget {
               '${ride.audienceLabel}${ride.joined ? ' · Angemeldet' : ''}',
               style: theme.textTheme.bodySmall?.copyWith(color: muted),
             ),
+            if (ride.ridingStyle != null || ride.maxParticipants != null)
+              Text(
+                [
+                  if (ride.ridingStyle case final ridingStyle?)
+                    ridingStyle.label,
+                  if (ride.maxParticipants != null) ride.participantLabel,
+                  if (ride.isFull) 'Ausgebucht',
+                ].join(' · '),
+                style: theme.textTheme.bodySmall?.copyWith(color: muted),
+              ),
           ],
         ),
       ),

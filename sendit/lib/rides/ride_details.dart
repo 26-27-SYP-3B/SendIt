@@ -90,6 +90,12 @@ class _RideDetailsState extends State<_RideDetails> {
                 const SizedBox(height: 16),
                 RidePanel(
                   children: [
+                    if (ride.description case final description?)
+                      ListTile(
+                        leading: const Icon(Icons.notes_outlined),
+                        title: const Text('Beschreibung'),
+                        subtitle: Text(description),
+                      ),
                     ListTile(
                       leading: const Icon(Icons.schedule),
                       title: Text(formatDeparture(ride.departure)),
@@ -107,10 +113,18 @@ class _RideDetailsState extends State<_RideDetails> {
                           '${route.result.formattedDistance} · ca. ${route.result.formattedDuration}',
                         ),
                       ),
+                    if (ride.ridingStyle case final ridingStyle?)
+                      ListTile(
+                        leading: const Icon(Icons.speed_outlined),
+                        title: const Text('Fahrstil'),
+                        subtitle: Text(ridingStyle.label),
+                      ),
                     ListTile(
                       leading: const Icon(Icons.groups_outlined),
                       title: Text(ride.audienceLabel),
-                      subtitle: Text('${ride.participantCount} angemeldet'),
+                      subtitle: Text(
+                        '${ride.participantLabel}${ride.isFull ? ' · Ausgebucht' : ''}',
+                      ),
                     ),
                   ],
                 ),
@@ -150,10 +164,18 @@ class _RideDetailsState extends State<_RideDetails> {
                       minimumSize: const Size(0, 48),
                     ),
                     onPressed:
-                        _joining || !ride.departure.isAfter(DateTime.now())
+                        _joining ||
+                            ride.isFull ||
+                            !ride.departure.isAfter(DateTime.now())
                         ? null
                         : _join,
-                    child: Text(_joining ? 'Anmeldung läuft …' : 'Mitfahren'),
+                    child: Text(
+                      _joining
+                          ? 'Anmeldung läuft …'
+                          : ride.isFull
+                          ? 'Ausgebucht'
+                          : 'Mitfahren',
+                    ),
                   ),
                 if (!ride.isOwner && widget.onShowOnMap != null)
                   const SizedBox(height: 8),

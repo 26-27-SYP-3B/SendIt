@@ -165,7 +165,7 @@ Future<DateTime> _completeRequired(
   WidgetTester tester, {
   required String title,
 }) async {
-  await tester.enterText(find.byType(TextField), title);
+  await tester.enterText(find.widgetWithText(TextField, 'Titel *'), title);
 
   await _tap(tester, find.text('Datum *'));
   final tomorrow = DateUtils.addDaysToDate(DateTime.now(), 1);
@@ -317,10 +317,75 @@ void main() {
         expect(api.publishAttempts.length, 2);
         expect(api.publishAttempts.toSet(), hasLength(1));
         expect(api.postedRide!['route'], route.toJson());
+        expect(api.postedRide!['description'], isNull);
+        expect(api.postedRide!['maxParticipants'], isNull);
+        expect(api.postedRide!['ridingStyle'], isNull);
         expect(find.text('Ausfahrt mit Hausrunde'), findsOneWidget);
       }, () => api.client);
     },
   );
+
+  testWidgets(
+    'Optionale Angaben können gesetzt und in den Details gelesen werden',
+    (tester) async {
+      final api = _ApiFixture();
+      await http.runWithClient(() async {
+        await _pumpApp(tester);
+        await _openForm(tester);
+        await _completeRequired(tester, title: 'Ausfahrt zur Donau');
+
+        final description = find.widgetWithText(TextField, 'Beschreibung');
+        await _tap(tester, description);
+        await tester.enterText(description, '  Mit Pause am See  ');
+        final capacity = find.widgetWithText(TextField, 'Max. Teilnehmerzahl');
+        await _tap(tester, capacity);
+        await tester.enterText(capacity, '0');
+        await _tap(tester, find.text('Ausfahrt speichern'));
+        expect(
+          find.text('Gib eine gültige positive ganze Zahl ein.'),
+          findsOneWidget,
+        );
+        expect(api.postedRide, isNull);
+
+        await tester.enterText(capacity, '3');
+        await _tap(tester, find.text('Keine Angabe'));
+        await _tap(tester, find.text('Sportlich').last);
+        await _tap(tester, find.text('Sportlich'));
+        await _tap(tester, find.text('Keine Angabe').last);
+        await _tap(tester, find.text('Keine Angabe'));
+        await _tap(tester, find.text('Entspannt').last);
+        await _tap(tester, find.text('Ausfahrt speichern'));
+
+        expect(api.postedRide!['description'], 'Mit Pause am See');
+        expect(api.postedRide!['maxParticipants'], 3);
+        expect(api.postedRide!['ridingStyle'], 'relaxed');
+        expect(api.postedRide!['route'], isNull);
+
+        await _tap(tester, find.text('Ausfahrt zur Donau'));
+        expect(find.text('Mit Pause am See'), findsOneWidget);
+        expect(find.text('Entspannt'), findsOneWidget);
+        expect(find.text('0/3 angemeldet'), findsOneWidget);
+      }, () => api.client);
+    },
+  );
+
+  testWidgets('Eine ausgebuchte Ausfahrt bietet keine Anmeldung mehr an', (
+    tester,
+  ) async {
+    final api = _ApiFixture();
+    api.publicRide['maxParticipants'] = 1;
+    api.publicRide['participantCount'] = 1;
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+      await _tap(tester, find.text('Ausfahrten'));
+      await _tap(tester, find.text(_publicRide));
+      expect(find.text('1/1 angemeldet · Ausgebucht'), findsWidgets);
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Ausgebucht'),
+      );
+      expect(button.onPressed, isNull);
+    }, () => api.client);
+  });
 
   testWidgets(
     'Kartenmarker öffnet Details und Anmeldung erscheint auch in der Übersicht',

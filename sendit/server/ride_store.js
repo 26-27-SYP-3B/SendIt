@@ -42,6 +42,9 @@ function rideJson(row, viewer) {
     isOwner: row.owner_id === viewer,
     joined: Boolean(row.joined),
     participantCount: row.participant_count,
+    description: row.description,
+    maxParticipants: row.max_participants,
+    ridingStyle: row.riding_style,
   };
 }
 
@@ -69,6 +72,9 @@ export function createRideStore({ db, request, respond, relationship }) {
       route TEXT NOT NULL,
       visibility TEXT NOT NULL CHECK (visibility IN ('public', 'friends', 'group')),
       group_id TEXT REFERENCES groups(id),
+      description TEXT,
+      max_participants INTEGER CHECK (max_participants > 0),
+      riding_style TEXT CHECK (riding_style IN ('relaxed', 'balanced', 'sporty')),
       CHECK ((visibility = 'group') = (group_id IS NOT NULL))
     );
     CREATE INDEX IF NOT EXISTS rides_by_departure ON rides(departure);
@@ -89,6 +95,20 @@ export function createRideStore({ db, request, respond, relationship }) {
       throw error;
     }
   }
+
+  // Bestehende Ausfahrten behalten ihre Daten und erhalten optionale NULL-Werte.
+  transaction(() => {
+    const columns = db.prepare('PRAGMA table_info(rides)').all();
+    if (!columns.some(({ name }) => name === 'description')) {
+      db.exec('ALTER TABLE rides ADD COLUMN description TEXT');
+    }
+    if (!columns.some(({ name }) => name === 'max_participants')) {
+      db.exec('ALTER TABLE rides ADD COLUMN max_participants INTEGER CHECK (max_participants > 0)');
+    }
+    if (!columns.some(({ name }) => name === 'riding_style')) {
+      db.exec("ALTER TABLE rides ADD COLUMN riding_style TEXT CHECK (riding_style IN ('relaxed', 'balanced', 'sporty'))");
+    }
+  });
 
   function requireDriver(id) {
     if (!db.prepare('SELECT 1 FROM drivers WHERE id = ?').get(id)) {
@@ -131,9 +151,14 @@ export function createRideStore({ db, request, respond, relationship }) {
         ).get(ride.groupId, viewer)) {
           throw new ApiError(403, 'Du bist kein Mitglied dieser Gruppe.');
         }
-        db.prepare('INSERT INTO rides VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        db.prepare(`
+          INSERT INTO rides (id, owner_id, title, departure, latitude, longitude,
+            route, visibility, group_id, description, max_participants, riding_style)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
           ride.id, viewer, ride.title, ride.departure, ride.meetingPoint.lat,
           ride.meetingPoint.lng, JSON.stringify(ride.route), ride.visibility, ride.groupId,
+          ride.description ?? null, ride.maxParticipants ?? null, ride.ridingStyle ?? null,
         );
         return rideJson(visibleRide(viewer, ride.id), viewer);
       });
@@ -145,6 +170,9 @@ export function createRideStore({ db, request, respond, relationship }) {
         if (!row) throw new ApiError(404, 'Diese Ausfahrt ist nicht verfügbar.');
         if (row.owner_id === viewer || row.departure <= Date.now()) {
           throw new ApiError(409, 'Für diese Ausfahrt ist keine Anmeldung möglich.');
+        }
+        if (!row.joined && row.max_participants !== null && row.participant_count >= row.max_participants) {
+          throw new ApiError(409, 'Diese Ausfahrt ist bereits ausgebucht.');
         }
         db.prepare('INSERT OR IGNORE INTO participants VALUES (?, ?)').run(id, viewer);
         return rideJson(visibleRide(viewer, id), viewer);
