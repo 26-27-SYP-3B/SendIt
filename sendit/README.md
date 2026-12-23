@@ -53,6 +53,9 @@ Server-Abhängigkeiten mit Node.js 24 und führt `npm test` aus.
 Die beiden iOS-Jobs werden bei Änderungen am Flutter-Projekt ausgeführt.
 Bei reinen Backend-, CI/CD- oder Dokumentationsänderungen werden sie
 übersprungen, sodass dafür kein iOS-Runner benötigt wird.
+Falls GitHub keine Xcode-27-Runner zuteilt, kann ein Repository-Admin die
+Actions-Variable `SENDIT_IOS_RUNNER` vorübergehend auf `macos-26` setzen.
+Ohne diese Variable verwenden beide Jobs `xcode-27`.
 
 Der iOS-Integrationstest verwendet die echte Kartenansicht und den
 lokalen Punktspeicher. Kartenkacheln und Serverantwort kommen aus Testdaten,
