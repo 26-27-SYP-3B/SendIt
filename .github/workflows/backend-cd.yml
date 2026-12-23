@@ -1,0 +1,116 @@
+name: SendIt Backend CD
+
+on:
+  push:
+    branches: [Dev]
+    paths:
+      - 'sendit/server/**'
+      - '.github/workflows/backend-cd.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sendit-backend-leocloud
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/26-27-syp-3b/sendit-backend
+
+jobs:
+  test:
+    name: Backend Tests before deployment
+    if: github.ref == 'refs/heads/Dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sendit/server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: sendit/server/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  publish:
+    name: Build and publish backend image
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image-ref: ${{ steps.build.outputs.image-ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build linux/amd64 image and publish immutable reference
+        id: build
+        working-directory: sendit/server
+        run: |
+          set -euo pipefail
+          tag="$(date -u +%Y%m%d-%H%M%S)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          metadata="$RUNNER_TEMP/image-metadata.json"
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:$tag" --metadata-file "$metadata" --push .
+          digest=$(jq -er '."containerimage.digest"' "$metadata")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')" = "$digest"
+          echo "image-ref=$IMAGE:$tag@$digest" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy backend to LeoCloud
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: leocloud
+      url: https://if240204.cloud.htl-leonding.ac.at
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the backend version is still current
+        id: current
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin Dev
+          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- sendit/server .github/workflows/backend-cd.yml; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'A newer backend or CD configuration is already on Dev.'
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          version: v1.37.1
+      - name: Update deployment and verify health
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          LEOCLOUD_KUBECONFIG: ${{ secrets.LEOCLOUD_KUBECONFIG }}
+          IMAGE_REF: ${{ needs.publish.outputs.image-ref }}
+        run: |
+          set -euo pipefail
+          test -n "$LEOCLOUD_KUBECONFIG"
+          umask 077
+          config=$(mktemp "$RUNNER_TEMP/leocloud.XXXXXX")
+          trap 'rm -f "$config"' EXIT
+          printf '%s' "$LEOCLOUD_KUBECONFIG" > "$config"
+          unset LEOCLOUD_KUBECONFIG
+          export KUBECONFIG="$config"
+          bash sendit/server/k8s/deploy-backend.sh "$IMAGE_REF"

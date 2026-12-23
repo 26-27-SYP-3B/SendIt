@@ -26,6 +26,8 @@ spec:
         app: sendit-backend
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: sendit-ghcr-pull
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -35,7 +37,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          image: ghcr.io/theodorrekrut/sendit-backend:20261221-112439@sha256:1754d876aba04b62982193d33fc425f145b5fb2bc1baf9115c2a9671526ad1f6
+          image: ghcr.io/26-27-syp-3b/sendit-backend:20261222-143323-51083468373-1@sha256:112baae611dddd3bc79ed3f438c89f615ea69d8c91b792926fcf1231df1b8f52
           ports:
             - name: http
               containerPort: 3000
